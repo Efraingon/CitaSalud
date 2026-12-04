@@ -1,0 +1,19 @@
+CitaSalud Desktop - Entregable de distribucion
+================================================
+
+Producto:              CitaSalud Desktop/WPF Blazor Hybrid
+Version de producto:   1.0.0
+Fecha del entregable:  20/11/2026
+Plataforma:            Windows 10/11 x64
+Runtime:               .NET 9 self-contained (no requiere instalacion)
+Base de datos:         Microsoft SQL Server 2019+ / SQL Server Express
+Dependencia externa:   Microsoft Edge WebView2 Runtime
+Aplicacion:            Aplicacion\CitaSalud.Desktop.exe
+Respaldo:              BaseDatos\CitaSaludDB_Entregable_20261120.bak
+
+Incluye:
+- Diagnostico clinico e historial unico por consulta.
+- Recetas medicas con medicamentos, edicion e impresion.
+- Impresion A4 de consultas y recetas.
+- Multiples especialidades por doctor.
+- Scripts de instalacion, restauracion, configuracion y verificacion.

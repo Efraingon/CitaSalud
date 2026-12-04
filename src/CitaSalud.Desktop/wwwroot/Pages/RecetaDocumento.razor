@@ -1,0 +1,120 @@
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+
+@* Documento imprimible de la receta médica (reutilizado por la vista
+   de impresión individual y por la combinada consulta + receta). *@
+
+<article class="print-document receta-document">
+    <header class="print-header">
+        <div>
+            <h1>CitaSalud</h1>
+            <p>Receta médica</p>
+        </div>
+        <div class="print-document-meta">
+            <strong>Receta #@Receta.Id</strong>
+            <span>@Receta.FechaEmision.ToString("dd/MM/yyyy HH:mm")</span>
+        </div>
+    </header>
+
+    <section class="print-section patient-section">
+        <h2>Datos del paciente</h2>
+        <div class="print-data-grid">
+            <div><span>Nombre</span><strong>@Receta.Consulta?.Paciente?.Nombre</strong></div>
+            <div><span>Documento</span><strong>@Receta.Consulta?.Paciente?.Documento</strong></div>
+            <div><span>Fecha de nacimiento</span><strong>@Receta.Consulta?.Paciente?.FechaNacimiento.ToString("dd/MM/yyyy")</strong></div>
+            <div><span>Sexo</span><strong>@Receta.Consulta?.Paciente?.Sexo</strong></div>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Receta.Consulta?.Paciente?.Alergias))
+        {
+            <p class="print-alert"><strong>Alergias registradas:</strong> @Receta.Consulta?.Paciente?.Alergias</p>
+        }
+    </section>
+
+    <section class="print-section">
+        <h2>Medicamentos recetados</h2>
+        <table class="print-table prescription-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Medicamento</th>
+                    <th>Dosis</th>
+                    <th>Vía</th>
+                    <th>Frecuencia</th>
+                    <th>Duración</th>
+                    <th>Cantidad</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var medicamento in Receta.Medicamentos.OrderBy(m => m.Orden))
+                {
+                    <tr>
+                        <td>@medicamento.Orden</td>
+                        <td><strong>@medicamento.Nombre</strong></td>
+                        <td>@medicamento.Dosis</td>
+                        <td>@(medicamento.ViaAdministracion ?? "—")</td>
+                        <td>@medicamento.Frecuencia</td>
+                        <td>@(medicamento.Duracion ?? "—")</td>
+                        <td>@(medicamento.Cantidad?.ToString() ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(Receta.Indicaciones))
+    {
+        <section class="print-section">
+            <h2>Indicaciones generales</h2>
+            <p class="print-indications">@Receta.Indicaciones</p>
+        </section>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Receta.Consulta?.HistoriaClinica?.Diagnostico) &&
+         Receta.Consulta?.HistoriaClinica?.Diagnostico != "Diagnóstico pendiente de registrar" &&
+         Receta.Consulta?.HistoriaClinica?.Diagnostico != "Consulta inicial")
+    {
+        <section class="print-section diagnosis-section">
+            <h2>Diagnóstico relacionado</h2>
+            <div class="print-clinical-block">
+                <span>Diagnóstico</span>
+                <p>@Receta.Consulta?.HistoriaClinica?.Diagnostico</p>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Receta.Consulta?.HistoriaClinica?.CodigoDiagnostico))
+            {
+                <div class="print-clinical-block">
+                    <span>Código CIE-10</span>
+                    <p>@Receta.Consulta?.HistoriaClinica?.CodigoDiagnostico</p>
+                </div>
+            }
+        </section>
+    }
+
+    <section class="print-section doctor-section">
+        <h2>Profesional tratante</h2>
+        <div class="print-data-grid">
+            <div><span>Nombre</span><strong>@Receta.Consulta?.Doctor?.Nombre</strong></div>
+            <div><span>Licencia médica</span><strong>@Receta.Consulta?.Doctor?.LicenciaMedica</strong></div>
+            <div class="span-two"><span>Especialidades</span><strong>@EspecialidadesTexto(Receta.Consulta?.Doctor)</strong></div>
+        </div>
+    </section>
+
+    <footer class="print-footer">
+        <div class="signature-line"><span>Firma y sello del profesional</span></div>
+        <p>Documento generado por CitaSalud · @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</p>
+    </footer>
+</article>
+
+@code {
+    [Parameter] public RecetaMedica Receta { get; set; } = null!;
+
+    private static string EspecialidadesTexto(Doctor? doctor)
+    {
+        if (doctor is null)
+            return "No indicada";
+
+        var especialidades = doctor.GetEspecialidades();
+        return especialidades.Count == 0
+            ? "General"
+            : string.Join(", ", especialidades.Select(e => e.Nombre));
+    }
+}

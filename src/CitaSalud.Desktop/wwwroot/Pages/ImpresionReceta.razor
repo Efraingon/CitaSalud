@@ -1,0 +1,91 @@
+@page "/impresion/receta/{RecetaId:int}"
+@namespace CitaSalud.Desktop.Pages
+@attribute [Authorize]
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Infrastructure.Services
+@using Microsoft.AspNetCore.Components.Routing
+@inject ClinicalService ClinicalService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<div class="print-toolbar no-print">
+    <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Print" OnClick="ImprimirAsync">
+        Imprimir receta
+    </MudButton>
+    @if (receta is not null)
+    {
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Description" OnClick="VerConsulta">
+            Ver consulta #@receta.ConsultaId
+        </MudButton>
+    }
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="Volver">
+        Volver
+    </MudButton>
+</div>
+
+@if (cargando)
+{
+    <MudProgressCircular Indeterminate="true" Class="my-8" />
+}
+else if (errorCarga is not null)
+{
+    <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+}
+else if (receta is not null)
+{
+    <RecetaDocumento Receta="receta" />
+}
+
+@code {
+    [Parameter] public int RecetaId { get; set; }
+
+    private RecetaMedica? receta;
+    private bool cargando = true;
+    private string? errorCarga;
+    private string volverA = RutaImpresion.DestinoPorDefecto;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        volverA = RutaImpresion.DestinoVolver(NavigationManager);
+
+        try
+        {
+            receta = await ClinicalService.ObtenerRecetaParaImpresionAsync(RecetaId);
+            if (receta is null)
+                errorCarga = "No se encontró la receta solicitada.";
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"No se pudo cargar la receta: {ex.Message}";
+            AppLog.Write("ERROR", "ImpresionReceta.OnParametersSetAsync", ex);
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("window.print");
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"No se pudo abrir la vista de impresión: {ex.Message}";
+            AppLog.Write("ERROR", "ImpresionReceta.ImprimirAsync", ex);
+        }
+    }
+
+    private void VerConsulta()
+    {
+        if (receta is null)
+            return;
+
+        NavigationManager.NavigateTo(
+            RutaImpresion.ConVolver($"/impresion/consulta/{receta.ConsultaId}", volverA));
+    }
+
+    private void Volver() => NavigationManager.NavigateTo(volverA);
+}

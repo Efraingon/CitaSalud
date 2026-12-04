@@ -1,0 +1,27 @@
+CitaSalud Desktop - Entregable de distribucion
+================================================
+
+Producto:              CitaSalud Desktop/WPF Blazor Hybrid
+Version de producto:   1.1.1
+Fecha del entregable:  22/11/2026
+Plataforma:            Windows 10/11 x64
+Runtime:               .NET 9 self-contained (no requiere instalacion)
+Base de datos:         Microsoft SQL Server 2019+ / SQL Server Express
+Dependencia externa:   Microsoft Edge WebView2 Runtime
+Aplicacion:            Aplicacion\CitaSalud.Desktop.exe
+Respaldo:              BaseDatos\CitaSaludDB_Entregable_20261122.bak
+
+Incluye:
+- Autenticacion local con roles Administrador y Medico.
+- Configuracion inicial sin usuarios ni contrasenas predeterminadas.
+- Gestion administrativa de usuarios, estado, roles y contrasenas.
+- Hash PBKDF2-HMAC-SHA256 con sal aleatoria y comparacion en tiempo constante.
+- Aislamiento por DoctorId en servicios, SQL y operaciones por ID directo.
+- Alcance global para administradores y restringido para medicos.
+- Diagnostico clinico e historial unico por consulta.
+- Recetas medicas con medicamentos, edicion e impresion.
+- Informes digitales asociados a la atencion clinica.
+- Impresion A4 de consultas y recetas.
+- Multiples especialidades por doctor.
+- Campos de fecha y hora adaptables en Citas y Consultas.
+- Scripts de instalacion, restauracion, configuracion y verificacion.

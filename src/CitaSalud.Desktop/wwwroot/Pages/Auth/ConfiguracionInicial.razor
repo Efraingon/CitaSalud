@@ -1,0 +1,317 @@
+@page "/configuracion-inicial"
+@namespace CitaSalud.Desktop.Pages.Auth
+@layout PublicLayout
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authorization
+@using CitaSalud.Desktop.Authentication
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Exceptions
+@using CitaSalud.Infrastructure.Services
+@inject UsuarioService UsuarioService
+@inject ClinicalService ClinicalService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Configuración inicial · CitaSalud</PageTitle>
+
+<section class="auth-shell" aria-labelledby="setup-title">
+    <MudPaper Elevation="4" Class="auth-card auth-card--setup">
+        <div class="auth-brand">
+            <div class="auth-brand__mark" aria-hidden="true">
+                <MudIcon Icon="@Icons.Material.Filled.LocalHospital" Size="Size.Large" />
+            </div>
+            <div>
+                <MudText Typo="Typo.h4" Class="auth-brand__name">CitaSalud</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">Configuración de acceso</MudText>
+            </div>
+        </div>
+
+        <MudDivider Class="my-6" />
+
+        <div id="setup-title">
+            <MudText Typo="Typo.h5" Class="auth-title">Configure el primer administrador</MudText>
+        </div>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2 mb-5">
+            Esta pantalla solo está disponible mientras el sistema no tenga usuarios. Cree una cuenta administrativa segura.
+        </MudText>
+
+        @if (cargando)
+        {
+            <div class="auth-loading" role="status" aria-live="polite">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Medium" />
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">Verificando la configuración…</MudText>
+            </div>
+        }
+        else
+        {
+            <form class="auth-form" @onsubmit="CrearAdministradorAsync" @onsubmit:preventDefault>
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="nombreUsuario"
+                                      Label="Nombre de usuario"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      Required
+                                      MaxLength="80"
+                                      Disabled="@guardando"
+                                      Immediate="true"
+                                      HelperText="Máximo 80 caracteres, sin espacios." />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="nombreCompleto"
+                                      Label="Nombre completo"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      Required
+                                      MaxLength="150"
+                                      Disabled="@guardando" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="correo"
+                                      Label="Correo electrónico"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      MaxLength="150"
+                                      Disabled="@guardando"
+                                      Error="@(!string.IsNullOrWhiteSpace(correo) && !AuthValidation.EsCorreoValido(correo))"
+                                      ErrorText="Ingrese un correo electrónico válido." />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="telefono"
+                                      Label="Teléfono"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      MaxLength="20"
+                                      Disabled="@guardando" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        @if (doctores.Count > 0)
+                        {
+                            <label class="native-field-label" for="initial-doctor-select">Doctor vinculado (obligatorio)</label>
+                            <select id="initial-doctor-select"
+                                    class="native-select"
+                                    @bind="doctorId"
+                                    disabled="@guardando">
+                                <option value="0">— Seleccione un doctor —</option>
+                                @foreach (var doctor in doctores)
+                                {
+                                    <option value="@doctor.Id">@doctor.Nombre</option>
+                                }
+                            </select>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                                Todo usuario, incluido el administrador, debe vincularse a un doctor.
+                            </MudText>
+                        }
+                        else
+                        {
+                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mb-3">
+                                Todavía no hay doctores registrados. Indique el DoctorId para completar la configuración; el vínculo deberá existir en la base de datos.
+                            </MudAlert>
+                            <MudTextField T="int"
+                                          @bind-Value="doctorId"
+                                          Label="DoctorId (fallback)"
+                                          Variant="Variant.Outlined"
+                                          FullWidth
+                                          Required
+                                          InputType="InputType.Number"
+                                          Disabled="@guardando"
+                                          HelperText="Identificador numérico del doctor obligatorio." />
+                        }
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="contrasena"
+                                      Label="Contraseña"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      Required
+                                      Disabled="@guardando"
+                                      InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                                      Adornment="Adornment.End"
+                                      AdornmentIcon="@(mostrarContrasena ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                      AdornmentAriaLabel="@(mostrarContrasena ? "Ocultar contraseña" : "Mostrar contraseña")"
+                                      OnAdornmentClick="AlternarVisibilidadContrasena"
+                                      autocomplete="new-password" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="confirmarContrasena"
+                                      Label="Confirmar contraseña"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      Required
+                                      Disabled="@guardando"
+                                      InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                                      autocomplete="new-password" />
+                    </MudItem>
+                </MudGrid>
+
+                <div class="auth-password-rules" aria-label="Requisitos de contraseña">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">La contraseña debe cumplir:</MudText>
+                    <ul>
+                        @foreach (var regla in AuthValidation.ObtenerReglasContrasena())
+                        {
+                            <li>@regla</li>
+                        }
+                    </ul>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(error))
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mt-4" role="alert">
+                        @error
+                    </MudAlert>
+                }
+
+                <MudButton ButtonType="ButtonType.Submit"
+                           Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           FullWidth
+                           Size="Size.Large"
+                           Disabled="@guardando"
+                           Class="mt-6">
+                    @if (guardando)
+                    {
+                        <MudProgressCircular Color="Color.Inherit" Indeterminate="true" Size="Size.Small" Class="mr-2" />
+                        <span>Creando administrador…</span>
+                    }
+                    else
+                    {
+                        <span>Crear administrador</span>
+                    }
+                </MudButton>
+            </form>
+        }
+    </MudPaper>
+</section>
+
+@code {
+    private readonly List<Doctor> doctores = [];
+    private string nombreUsuario = string.Empty;
+    private string nombreCompleto = string.Empty;
+    private string? correo;
+    private string? telefono;
+    private int doctorId;
+    private string contrasena = string.Empty;
+    private string confirmarContrasena = string.Empty;
+    private string? error;
+    private bool mostrarContrasena;
+    private bool cargando = true;
+    private bool guardando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (await UsuarioService.HayUsuariosAsync())
+            {
+                NavigationManager.NavigateTo("/login", replace: true);
+                return;
+            }
+
+            var listaDoctores = await ClinicalService.ListarDoctoresAsync();
+            doctores.Clear();
+            doctores.AddRange(listaDoctores.Where(doctor => doctor.Estado));
+        }
+        catch (Exception)
+        {
+            error = "No se pudo cargar la configuración inicial. Intente nuevamente.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task CrearAdministradorAsync()
+    {
+        error = null;
+
+        if (!ValidarFormulario())
+            return;
+
+        guardando = true;
+        try
+        {
+            await UsuarioService.CrearAdministradorInicialAsync(
+                nombreUsuario.Trim(),
+                nombreCompleto.Trim(),
+                string.IsNullOrWhiteSpace(correo) ? null : correo.Trim(),
+                string.IsNullOrWhiteSpace(telefono) ? null : telefono.Trim(),
+                doctorId,
+                contrasena);
+
+            NavigationManager.NavigateTo("/login?configurado=true", replace: true);
+        }
+        catch (ClinicalException ex)
+        {
+            error = ex.Message;
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            error = ex.Message;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception)
+        {
+            error = "No se pudo crear el administrador. Intente nuevamente.";
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private bool ValidarFormulario()
+    {
+        if (!AuthValidation.EsNombreUsuarioValido(nombreUsuario))
+        {
+            error = "Ingrese un nombre de usuario válido de hasta 80 caracteres, sin espacios.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(nombreCompleto) || nombreCompleto.Trim().Length > 150)
+        {
+            error = "Ingrese el nombre completo del administrador.";
+            return false;
+        }
+
+        if (!AuthValidation.EsCorreoValido(correo))
+        {
+            error = "Ingrese un correo electrónico válido o déjelo en blanco.";
+            return false;
+        }
+
+        if (telefono?.Trim().Length > 20)
+        {
+            error = "El teléfono no puede superar 20 caracteres.";
+            return false;
+        }
+
+        if (doctorId <= 0)
+        {
+            error = "Debe seleccionar o indicar el doctor obligatorio.";
+            return false;
+        }
+
+        if (!AuthValidation.EsContrasenaFuerte(contrasena))
+        {
+            error = "La contraseña no cumple los requisitos de seguridad.";
+            return false;
+        }
+
+        if (!string.Equals(contrasena, confirmarContrasena, StringComparison.Ordinal))
+        {
+            error = "La contraseña y su confirmación no coinciden.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private void AlternarVisibilidadContrasena() => mostrarContrasena = !mostrarContrasena;
+}

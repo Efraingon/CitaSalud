@@ -1,0 +1,173 @@
+@namespace CitaSalud.Desktop
+@implements IDisposable
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using CitaSalud.Desktop.Pages
+@using CitaSalud.Desktop.Pages.Auth
+@using MudBlazor
+@inject ThemeStateService ThemeState
+
+<!-- Los proveedores de MudBlazor deben existir una sola vez en toda la
+     aplicacion. Si se declaran en MainLayout y PublicLayout, Blazor puede
+     montar dos suscriptores de la misma seccion de overlay. -->
+<MudThemeProvider Theme="@_theme" IsDarkMode="@ThemeState.IsDarkMode" />
+<MudDialogProvider />
+<MudPopoverProvider />
+<MudSnackbarProvider />
+
+<LoggingErrorBoundary>
+    <ChildContent>
+        <CascadingAuthenticationState>
+            <Router AppAssembly="typeof(CitaSalud.Desktop.Root).Assembly">
+                <Found Context="routeData">
+                    @if (EsRutaPublica(routeData.PageType))
+                    {
+                        <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+                    }
+                    else if (TieneAutenticacion(routeData.PageType))
+                    {
+                        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+                            <NotAuthorized>
+                                <LayoutView Layout="typeof(PublicLayout)">
+                                    <RedireccionAutorizacion />
+                                </LayoutView>
+                            </NotAuthorized>
+                        </AuthorizeRouteView>
+                    }
+                    else
+                    {
+                        @* Equivalente de AuthorizeRouteView para páginas clínicas heredadas
+                           que todavía no declaran [Authorize]. Todas son privadas por
+                           defecto; Login y ConfiguracionInicial usan [AllowAnonymous]. *@
+                        <AuthorizeView>
+                            <Authorized>
+                                <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+                            </Authorized>
+                            <NotAuthorized>
+                                <LayoutView Layout="typeof(PublicLayout)">
+                                    <RedireccionAutorizacion />
+                                </LayoutView>
+                            </NotAuthorized>
+                        </AuthorizeView>
+                    }
+                </Found>
+                <NotFound>
+                    <LayoutView Layout="typeof(PublicLayout)">
+                        <MudContainer MaxWidth="MaxWidth.False" Class="mt-8">
+                            <MudPaper Elevation="3" Class="pa-6 text-center">
+                                <MudText Typo="Typo.h4" Class="mb-2">Página no encontrada</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+                                    La ruta solicitada no existe o fue movida.
+                                </MudText>
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/dashboard">
+                                    Ir al panel
+                                </MudButton>
+                            </MudPaper>
+                        </MudContainer>
+                    </LayoutView>
+                </NotFound>
+            </Router>
+        </CascadingAuthenticationState>
+    </ChildContent>
+    <ErrorContent Context="ex">
+        <LayoutView Layout="typeof(PublicLayout)">
+            <MudContainer MaxWidth="MaxWidth.False" Class="mt-8">
+                <MudAlert Severity="Severity.Error" Class="mb-4">
+                    Ocurrió un error al mostrar esta pantalla, pero la aplicación sigue funcionando.
+                </MudAlert>
+                <MudPaper Elevation="2" Class="pa-4">
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                        El detalle técnico se guardó en el registro local de la aplicación.
+                    </MudText>
+                </MudPaper>
+                @{ AppLog.Write("ERROR", "Root.ErrorBoundary", ex); }
+            </MudContainer>
+        </LayoutView>
+    </ErrorContent>
+</LoggingErrorBoundary>
+
+@code {
+    protected override void OnInitialized()
+    {
+        ThemeState.OnThemeChanged += OnThemeChanged;
+        ThemeStateService.OnThemeToggleRequested += OnThemeToggleRequested;
+        base.OnInitialized();
+    }
+
+    private static bool EsRutaPublica(Type tipoPagina)
+    {
+        return tipoPagina.GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true).Length > 0;
+    }
+
+    private static bool TieneAutenticacion(Type tipoPagina)
+    {
+        return tipoPagina.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true).Length > 0;
+    }
+
+    private void OnThemeChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnThemeToggleRequested()
+    {
+        _ = InvokeAsync(ThemeState.ToggleTheme);
+    }
+
+    public void Dispose()
+    {
+        ThemeState.OnThemeChanged -= OnThemeChanged;
+        ThemeStateService.OnThemeToggleRequested -= OnThemeToggleRequested;
+    }
+
+    private readonly MudTheme _theme = new MudTheme
+    {
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#14B8A6",
+            PrimaryContrastText = "#052E2B",
+            Secondary = "#8B5CF6",
+            SecondaryContrastText = "#FFFFFF",
+            Background = "#0A0F1C",
+            Surface = "#111A2E",
+            DrawerBackground = "#0B1220",
+            AppbarBackground = "#0A0F1C",
+            AppbarText = "#E7EEF9",
+            TextPrimary = "#E7EEF9",
+            TextSecondary = "#9AA7BD",
+            ActionDefault = "#9AA7BD",
+            Divider = "rgba(255,255,255,0.10)",
+            LinesDefault = "rgba(255,255,255,0.12)",
+            Success = "#34D399",
+            Warning = "#FBBF24",
+            Error = "#F87171",
+            Info = "#38BDF8"
+        },
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#0D9488",
+            PrimaryContrastText = "#FFFFFF",
+            Secondary = "#7C3AED",
+            SecondaryContrastText = "#FFFFFF",
+            Background = "#EEF2F8",
+            Surface = "#FFFFFF",
+            DrawerBackground = "#F5F8FC",
+            AppbarBackground = "#FFFFFF",
+            AppbarText = "#1F2937",
+            TextPrimary = "#1F2937",
+            TextSecondary = "#6B728B",
+            ActionDefault = "#6B728B",
+            Divider = "rgba(15,23,42,0.12)",
+            LinesDefault = "rgba(15,23,42,0.10)",
+            Success = "#059669",
+            Warning = "#D97706",
+            Error = "#DC2626",
+            Info = "#0284C7"
+        },
+        LayoutProperties = new LayoutProperties
+        {
+            DefaultBorderRadius = "12px"
+        }
+    };
+}

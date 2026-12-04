@@ -1,0 +1,27 @@
+# Build output
+bin/
+obj/
+
+# Visual Studio user-specific files
+*.user
+*.userosscache
+*.sln.docstates
+*.pubxml.user
+
+# Logs
+logs/
+*.log
+
+# Published self-contained apps (too large; deliver separately)
+Entregar/CitaSalud/
+entregables/*/Aplicacion/
+entregables/*/*.zip
+entregables/*/*.sha256.txt
+
+# Visual Studio temporary files
+.vs/
+.vscode/
+
+# OS
+Thumbs.db
+.DS_Store

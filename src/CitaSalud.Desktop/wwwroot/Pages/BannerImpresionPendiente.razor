@@ -1,0 +1,68 @@
+@namespace CitaSalud.Desktop.Pages
+@inject NavigationManager NavigationManager
+@inject ImpresionPendienteService ImpresionPendiente
+
+@* Aviso persistente con los botones de impresión de la última consulta/receta
+   creada. Se muestra al regresar de la vista de impresión hasta que el
+   usuario lo cierra. *@
+
+@if (ImpresionPendiente.ConsultaId is not null)
+{
+    <MudPaper Elevation="2" Class="pa-3 mb-3 banner-impresion-pendiente">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="flex-wrap">
+            <MudIcon Icon="@Icons.Material.Filled.Print" Color="Color.Primary" />
+            <div class="ml-2">
+                <MudText Typo="Typo.subtitle2">Documentos listos para imprimir</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Consulta #@ImpresionPendiente.ConsultaId@(ImpresionPendiente.RecetaId is not null ? $" · Receta #{ImpresionPendiente.RecetaId}" : "")
+                </MudText>
+            </div>
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                       StartIcon="@Icons.Material.Filled.Print"
+                       OnClick="@(() => IrA($"/impresion/consulta/{ImpresionPendiente.ConsultaId}"))">
+                Consulta
+            </MudButton>
+            @if (ImpresionPendiente.RecetaId is not null)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Medication"
+                           OnClick="@(() => IrA($"/impresion/receta/{ImpresionPendiente.RecetaId}"))">
+                    Receta
+                </MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Info" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Print"
+                           OnClick="@(() => IrA($"/impresion/consulta/{ImpresionPendiente.ConsultaId}/completa"))">
+                    Ambos
+                </MudButton>
+            }
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Color="Color.Inherit"
+                           aria-label="Cerrar aviso de impresión" OnClick="Descartar" />
+        </MudStack>
+    </MudPaper>
+}
+
+@code {
+    /// <summary>Se invoca cuando el usuario cierra el aviso (opcional).</summary>
+    [Parameter] public EventCallback OnDescartar { get; set; }
+
+    private string PaginaActual
+    {
+        get
+        {
+            var ruta = new Uri(NavigationManager.Uri).AbsolutePath;
+            return string.IsNullOrWhiteSpace(ruta) ? "/historial" : ruta;
+        }
+    }
+
+    private void IrA(string ruta)
+    {
+        NavigationManager.NavigateTo(RutaImpresion.ConVolver(ruta, PaginaActual));
+    }
+
+    private async Task Descartar()
+    {
+        ImpresionPendiente.Limpiar();
+        await OnDescartar.InvokeAsync();
+    }
+}

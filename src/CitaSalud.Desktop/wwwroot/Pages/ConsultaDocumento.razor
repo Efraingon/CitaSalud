@@ -1,0 +1,143 @@
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+
+@* Documento imprimible de la consulta médica (reutilizado por las vistas
+   de impresión individual y combinada). *@
+
+<article class="print-document consulta-document">
+    <header class="print-header">
+        <div>
+            <h1>CitaSalud</h1>
+            <p>Consulta médica para el paciente</p>
+        </div>
+        <div class="print-document-meta">
+            <strong>Consulta #@Consulta.Id</strong>
+            <span>@Consulta.FechaHora.ToString("dd/MM/yyyy HH:mm")</span>
+        </div>
+    </header>
+
+    <section class="print-section patient-section">
+        <h2>Datos del paciente</h2>
+        <div class="print-data-grid">
+            <div><span>Nombre</span><strong>@Consulta.Paciente?.Nombre</strong></div>
+            <div><span>Documento</span><strong>@Consulta.Paciente?.Documento</strong></div>
+            <div><span>Fecha de nacimiento</span><strong>@Consulta.Paciente?.FechaNacimiento.ToString("dd/MM/yyyy")</strong></div>
+            <div><span>Sexo</span><strong>@Consulta.Paciente?.Sexo</strong></div>
+            <div><span>Aseguradora</span><strong>@(Consulta.Paciente?.AseguradoraNav?.Nombre ?? "No indicada")</strong></div>
+            <div><span>N.º de póliza</span><strong>@(string.IsNullOrWhiteSpace(Consulta.Paciente?.NumeroPoliza) ? "No indicada" : Consulta.Paciente?.NumeroPoliza)</strong></div>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Consulta.Paciente?.Alergias))
+        {
+            <p class="print-alert"><strong>Alergias registradas:</strong> @Consulta.Paciente?.Alergias</p>
+        }
+    </section>
+
+    <section class="print-section">
+        <h2>Información de la consulta</h2>
+        <div class="print-data-grid three-columns">
+            <div><span>Fecha y hora</span><strong>@Consulta.FechaHora.ToString("dd/MM/yyyy HH:mm")</strong></div>
+            <div><span>Estado</span><strong>@EstadoTexto(Consulta.Estado)</strong></div>
+            <div><span>Motivo</span><strong>@Consulta.Motivo</strong></div>
+        </div>
+    </section>
+
+    <section class="print-section">
+        <h2>Constantes vitales</h2>
+        <table class="print-table vitals-table">
+            <thead>
+                <tr>
+                    <th>Peso</th>
+                    <th>Talla</th>
+                    <th>Presión</th>
+                    <th>Frecuencia cardíaca</th>
+                    <th>Temperatura</th>
+                    <th>SpO₂</th>
+                    <th>Frecuencia respiratoria</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>@FormatoMedida(Consulta.PesoKg, " kg")</td>
+                    <td>@FormatoMedida(Consulta.TallaCm, " cm")</td>
+                    <td>@FormatoPresion(Consulta.PresionSistolica, Consulta.PresionDiastolica)</td>
+                    <td>@FormatoMedida(Consulta.FrecuenciaCardiaca, " lpm")</td>
+                    <td>@FormatoMedida(Consulta.TemperaturaC, " °C")</td>
+                    <td>@FormatoMedida(Consulta.SaturacionOxigeno, "%")</td>
+                    <td>@FormatoMedida(Consulta.FrecuenciaRespiratoria, " rpm")</td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <section class="print-section diagnosis-section">
+        <h2>Diagnóstico y tratamiento</h2>
+        <div class="print-clinical-block">
+            <span>Diagnóstico</span>
+            <p>@(Consulta.HistoriaClinica?.Diagnostico ?? "Sin diagnóstico")</p>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Consulta.HistoriaClinica?.CodigoDiagnostico))
+        {
+            <div class="print-clinical-block">
+                <span>Código CIE-10</span>
+                <p>@Consulta.HistoriaClinica?.CodigoDiagnostico</p>
+            </div>
+        }
+        <div class="print-clinical-block">
+            <span>Tratamiento</span>
+            <p>@(Consulta.HistoriaClinica?.Tratamiento ?? "No indicado")</p>
+        </div>
+    </section>
+
+    <section class="print-section doctor-section">
+        <h2>Profesional tratante</h2>
+        <div class="print-data-grid">
+            <div><span>Nombre</span><strong>@Consulta.Doctor?.Nombre</strong></div>
+            <div><span>Licencia médica</span><strong>@Consulta.Doctor?.LicenciaMedica</strong></div>
+            <div class="span-two"><span>Especialidades</span><strong>@EspecialidadesTexto(Consulta.Doctor)</strong></div>
+        </div>
+    </section>
+
+    <footer class="print-footer">
+        <div class="signature-line"><span>Firma y sello del profesional</span></div>
+        <p>Documento generado por CitaSalud · @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</p>
+    </footer>
+</article>
+
+@code {
+    [Parameter] public Consulta Consulta { get; set; } = null!;
+
+    private static string EstadoTexto(CitaSalud.Domain.Enums.EstadoConsulta? estado)
+    {
+        return estado switch
+        {
+            CitaSalud.Domain.Enums.EstadoConsulta.Pendiente => "Pendiente",
+            CitaSalud.Domain.Enums.EstadoConsulta.EnCurso => "En curso",
+            CitaSalud.Domain.Enums.EstadoConsulta.Completada => "Completada",
+            CitaSalud.Domain.Enums.EstadoConsulta.Cancelada => "Cancelada",
+            _ => "No indicada"
+        };
+    }
+
+    private static string EspecialidadesTexto(Doctor? doctor)
+    {
+        if (doctor is null)
+            return "No indicada";
+
+        var especialidades = doctor.GetEspecialidades();
+        return especialidades.Count == 0
+            ? "General"
+            : string.Join(", ", especialidades.Select(e => e.Nombre));
+    }
+
+    private static string FormatoMedida<T>(T? valor, string unidad) where T : struct
+    {
+        return valor.HasValue ? $"{valor.Value}{unidad}" : "No registrada";
+    }
+
+    private static string FormatoPresion(short? sistolica, short? diastolica)
+    {
+        return sistolica.HasValue && diastolica.HasValue
+            ? $"{sistolica.Value}/{diastolica.Value} mmHg"
+            : "No registrada";
+    }
+}

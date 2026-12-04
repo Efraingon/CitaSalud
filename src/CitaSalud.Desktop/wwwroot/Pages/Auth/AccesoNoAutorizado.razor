@@ -1,0 +1,39 @@
+@namespace CitaSalud.Desktop.Pages.Auth
+@using CitaSalud.Infrastructure.Services
+@inject UsuarioService UsuarioService
+@inject NavigationManager NavigationManager
+
+<MudPaper Elevation="3" Class="auth-card auth-card--denied">
+    <div class="auth-status-icon auth-status-icon--error" aria-hidden="true">
+        <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Large" />
+    </div>
+    <MudText Typo="Typo.h5" Class="text-center">Acceso no autorizado</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary text-center mt-2 mb-5">
+        Su cuenta no tiene permiso para acceder a esta sección. Si cree que se trata de un error, contacte al administrador.
+    </MudText>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               FullWidth
+               StartIcon="@Icons.Material.Filled.Dashboard"
+               OnClick="VolverAlDashboard">
+        Volver al panel
+    </MudButton>
+    <MudButton Variant="Variant.Text"
+               Color="Color.Error"
+               FullWidth
+               Class="mt-2"
+               StartIcon="@Icons.Material.Filled.Logout"
+               OnClick="CerrarSesionAsync">
+        Cerrar sesión
+    </MudButton>
+</MudPaper>
+
+@code {
+    private void VolverAlDashboard() => NavigationManager.NavigateTo("/dashboard");
+
+    private void CerrarSesionAsync()
+    {
+        UsuarioService.CerrarSesion();
+        NavigationManager.NavigateTo("/login", replace: true);
+    }
+}

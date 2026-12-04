@@ -1,0 +1,133 @@
+@namespace CitaSalud.Desktop.Pages
+
+@*
+    Filtro reutilizable por rango de fechas (inputs de fecha nativos, sin
+    componentes JS-interop de MudBlazor para funcionar siempre en WebView2).
+    Emite (Desde, Hasta) al pulsar «Aplicar»; «Hoy» fija el día actual y
+    «Todo» limpia el filtro.
+*@
+
+<div class="filtro-fechas no-print" role="group" aria-label="Filtro por fechas">
+    <div class="filtro-fechas__campo">
+        <label class="native-field-label" for="@idDesde">Desde</label>
+        <input id="@idDesde" type="date" class="native-date"
+               value="@desdeString" @onchange="OnDesdeChanged" />
+    </div>
+    <div class="filtro-fechas__campo">
+        <label class="native-field-label" for="@idHasta">Hasta</label>
+        <input id="@idHasta" type="date" class="native-date"
+               value="@hastaString" @onchange="OnHastaChanged" />
+    </div>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+               Class="filtro-fechas__boton" OnClick="Aplicar">
+        Aplicar
+    </MudButton>
+    @if (MostrarHoy)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                   Class="filtro-fechas__boton" OnClick="FijarHoy">
+            Hoy
+        </MudButton>
+    }
+    @if (MostrarTodo)
+    {
+        <MudButton Variant="Variant.Text" Size="Size.Small"
+                   Class="filtro-fechas__boton" OnClick="Limpiar">
+            Todo
+        </MudButton>
+    }
+</div>
+
+@code {
+    [Parameter] public EventCallback<(DateTime? Desde, DateTime? Hasta)> OnAplicar { get; set; }
+    [Parameter] public bool MostrarHoy { get; set; } = true;
+    [Parameter] public bool MostrarTodo { get; set; } = true;
+    [Parameter] public bool HoyPorDefecto { get; set; }
+    [Parameter] public bool MesPorDefecto { get; set; }
+
+    private string desdeString = "";
+    private string hastaString = "";
+
+    private static int _instancias;
+    private readonly string idDesde = $"filtro-desde-{++_instancias}";
+    private readonly string idHasta = $"filtro-hasta-{_instancias}";
+
+    protected override void OnInitialized()
+    {
+        if (HoyPorDefecto)
+        {
+            var hoy = DateTime.Today.ToString("yyyy-MM-dd");
+            desdeString = hoy;
+            hastaString = hoy;
+        }
+        else if (MesPorDefecto)
+        {
+            var hoy = DateTime.Today;
+            desdeString = new DateTime(hoy.Year, hoy.Month, 1).ToString("yyyy-MM-dd");
+            hastaString = hoy.ToString("yyyy-MM-dd");
+        }
+    }
+
+    private void OnDesdeChanged(ChangeEventArgs e)
+    {
+        desdeString = e.Value?.ToString() ?? "";
+    }
+
+    private void OnHastaChanged(ChangeEventArgs e)
+    {
+        hastaString = e.Value?.ToString() ?? "";
+    }
+
+    private async Task Aplicar()
+    {
+        var (desde, hasta) = Parse();
+
+        // Si el usuario invierte el orden, se corrige automáticamente.
+        if (desde.HasValue && hasta.HasValue && desde > hasta)
+        {
+            (desde, hasta) = (hasta, desde);
+            desdeString = desde.Value.ToString("yyyy-MM-dd");
+            hastaString = hasta.Value.ToString("yyyy-MM-dd");
+        }
+
+        await OnAplicar.InvokeAsync((desde, hasta));
+    }
+
+    private async Task FijarHoy()
+    {
+        var hoy = DateTime.Today.ToString("yyyy-MM-dd");
+        desdeString = hoy;
+        hastaString = hoy;
+        await Aplicar();
+    }
+
+    private async Task Limpiar()
+    {
+        desdeString = "";
+        hastaString = "";
+        await OnAplicar.InvokeAsync((null, null));
+    }
+
+    internal (DateTime? Desde, DateTime? Hasta) Parse()
+    {
+        return (ParseFecha(desdeString), ParseFecha(hastaString));
+    }
+
+    private static DateTime? ParseFecha(string valor)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+            return null;
+
+        if (DateOnly.TryParseExact(
+                valor,
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var fecha))
+        {
+            return fecha.ToDateTime(TimeOnly.MinValue);
+        }
+
+        return null;
+    }
+}

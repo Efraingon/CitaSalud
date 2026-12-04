@@ -1,0 +1,208 @@
+@namespace CitaSalud.Desktop
+@inherits LayoutComponentBase
+@implements IDisposable
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using CitaSalud.Infrastructure.Services
+@using MudBlazor
+@inject ThemeStateService ThemeState
+@inject UsuarioService UsuarioService
+@inject NavigationManager NavigationManager
+
+<MudAppBar Elevation="0" Color="Color.Transparent" Class="app-bar-compact">
+    <div class="app-brand" aria-label="CitaSalud, gestión médica">
+        <div class="app-brand__icon" aria-hidden="true">
+            <MudIcon Icon="@Icons.Material.Filled.LocalHospital" Color="Color.Primary" Size="Size.Medium" />
+        </div>
+        <div class="app-brand__copy">
+            <MudText Typo="Typo.subtitle1" Class="app-brand__name">CitaSalud</MudText>
+            <MudText Typo="Typo.caption" Class="app-brand__caption">Gestión médica</MudText>
+        </div>
+    </div>
+
+    <MudSpacer />
+
+    <AuthorizeView>
+        <Authorized>
+            <div class="app-session-area">
+                <div class="app-user-info" title="Sesión activa">
+                    <div class="app-user-info__avatar" aria-hidden="true">
+                        <MudIcon Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Primary" Size="Size.Medium" />
+                    </div>
+                    <div class="app-user-info__text">
+                        <MudText Typo="Typo.caption" Class="app-user-info__label">Usuario conectado</MudText>
+                        <div class="app-user-info__details">
+                            <MudText Typo="Typo.body2" Class="app-user-info__name">@nombreUsuario</MudText>
+                            @if (!string.IsNullOrWhiteSpace(nombreRol))
+                            {
+                                <MudText Typo="Typo.caption" Class="app-user-info__role">@nombreRol</MudText>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="app-session-divider" role="separator" aria-orientation="vertical"></div>
+
+                <div class="app-session-actions">
+                    <MudTooltip Text="Cambiar contraseña">
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Primary"
+                                   Size="Size.Small"
+                                   StartIcon="@Icons.Material.Filled.Password"
+                                   Href="/cambiar-contrasena"
+                                   Class="app-session-password">
+                            <span class="app-session-password__label">Contraseña</span>
+                        </MudButton>
+                    </MudTooltip>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Error"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.Logout"
+                               Disabled="@cerrandoSesion"
+                               OnClick="CerrarSesionAsync"
+                               Class="app-session-logout">
+                        <span class="app-session-logout__label">Cerrar sesión</span>
+                    </MudButton>
+                </div>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+
+    <div class="app-window-controls">
+        <MudTooltip Text="@(ThemeState.IsDarkMode ? "Activar tema claro" : "Activar tema oscuro")">
+            <MudIconButton Icon="@(ThemeState.IsDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                           Color="Color.Inherit"
+                           Size="Size.Medium"
+                           OnClick="ToggleTheme"
+                           aria-label="Cambiar tema" />
+        </MudTooltip>
+        <MudTooltip Text="Minimizar">
+            <MudIconButton Icon="@Icons.Material.Filled.Minimize"
+                           Color="Color.Inherit"
+                           Size="Size.Medium"
+                           OnClick="MinimizeApp"
+                           aria-label="Minimizar" />
+        </MudTooltip>
+        <MudTooltip Text="Cerrar">
+            <MudIconButton Icon="@Icons.Material.Filled.Close"
+                           Color="Color.Inherit"
+                           Size="Size.Medium"
+                           OnClick="CloseApp"
+                           aria-label="Cerrar" />
+        </MudTooltip>
+    </div>
+</MudAppBar>
+
+<MudContainer MaxWidth="MaxWidth.False" Class="app-content">
+    <MudGrid>
+        <MudItem xs="12" md="2">
+            <MudPaper Elevation="2" Class="pa-3 sidebar-menu">
+                <MudText Typo="Typo.subtitle2" Class="mb-2 mud-text-secondary">Menú</MudText>
+                <NavLink href="/dashboard" class="d-block py-2 text-decoration-none text-white-50 menu-item" Match="NavLinkMatch.All">
+                    <span class="menu-icon">📊</span> Dashboard
+                </NavLink>
+                <NavLink href="/pacientes" class="d-block py-2 text-decoration-none text-white-50 menu-item">
+                    <span class="menu-icon">👤</span> Pacientes
+                </NavLink>
+                <NavLink href="/citas" class="d-block py-2 text-decoration-none text-white-50 menu-item">
+                    <span class="menu-icon">📅</span> Citas
+                </NavLink>
+                <NavLink href="/consultas" class="d-block py-2 text-decoration-none text-white-50 menu-item">
+                    <span class="menu-icon">📋</span> Consultas
+                </NavLink>
+                <NavLink href="/historial" class="d-block py-2 text-decoration-none text-white-50 menu-item">
+                    <span class="menu-icon">📁</span> Historial Clínico
+                </NavLink>
+                <NavLink href="/reportes" class="d-block py-2 text-decoration-none text-white-50 menu-item">
+                    <span class="menu-icon">📈</span> Reportes
+                </NavLink>
+
+                <AuthorizeView Roles="Administrador">
+                    <Authorized>
+                        <MudDivider Class="my-3" />
+                        <MudText Typo="Typo.caption" Class="mb-2 mud-text-secondary">Administración</MudText>
+                        <NavLink href="/doctores" class="d-block py-2 text-decoration-none text-white-50 menu-item">
+                            <span class="menu-icon">👨‍⚕️</span> Doctores
+                        </NavLink>
+                        <NavLink href="/usuarios" class="d-block py-2 text-decoration-none text-white-50 menu-item">
+                            <span class="menu-icon">🔐</span> Usuarios
+                        </NavLink>
+                    </Authorized>
+                </AuthorizeView>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="10">
+            @Body
+        </MudItem>
+    </MudGrid>
+</MudContainer>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationStateTask { get; set; } = default!;
+
+    private string nombreUsuario = string.Empty;
+    private string nombreRol = string.Empty;
+    private bool cerrandoSesion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ThemeState.OnThemeChanged += OnThemeChanged;
+
+        try
+        {
+            var estado = await AuthenticationStateTask;
+            nombreUsuario = estado.User.Identity?.Name ?? "Usuario";
+            var esAdministrador = estado.User.IsInRole("Administrador");
+            nombreRol = esAdministrador ? "Administrador" : "Médico";
+        }
+        catch
+        {
+            nombreUsuario = "Usuario";
+            nombreRol = string.Empty;
+        }
+
+        await base.OnInitializedAsync();
+    }
+
+    private void CerrarSesionAsync()
+    {
+        cerrandoSesion = true;
+        try
+        {
+            UsuarioService.CerrarSesion();
+            NavigationManager.NavigateTo("/login", replace: true);
+        }
+        finally
+        {
+            cerrandoSesion = false;
+        }
+    }
+
+    private void ToggleTheme() => ThemeState.ToggleTheme();
+
+    private void CloseApp()
+    {
+        var mainWindow = System.Windows.Application.Current.MainWindow;
+        if (mainWindow != null)
+            mainWindow.Close();
+    }
+
+    private void MinimizeApp()
+    {
+        var mainWindow = System.Windows.Application.Current.MainWindow;
+        if (mainWindow != null)
+            mainWindow.WindowState = System.Windows.WindowState.Minimized;
+    }
+
+    private void OnThemeChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        ThemeState.OnThemeChanged -= OnThemeChanged;
+    }
+}

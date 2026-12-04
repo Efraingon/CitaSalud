@@ -1,0 +1,78 @@
+@namespace CitaSalud.Desktop.Pages.Auth
+@using Microsoft.AspNetCore.Components.Authorization
+@using CitaSalud.Infrastructure.Services
+@inject UsuarioService UsuarioService
+@inject NavigationManager NavigationManager
+
+@if (cargando)
+{
+    <div class="auth-loading auth-loading--page" role="status" aria-live="polite">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Medium" />
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">Verificando permisos…</MudText>
+    </div>
+}
+else if (mostrarAccesoDenegado)
+{
+    <AccesoNoAutorizado />
+}
+else if (!string.IsNullOrWhiteSpace(error))
+{
+    <MudPaper Elevation="3" Class="auth-card">
+        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@error</MudAlert>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth Class="mt-4" OnClick="Reintentar">
+            Reintentar
+        </MudButton>
+    </MudPaper>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationStateTask { get; set; } = default!;
+
+    private bool cargando = true;
+    private bool mostrarAccesoDenegado;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RedirigirSiCorrespondeAsync();
+    }
+
+    private async Task RedirigirSiCorrespondeAsync()
+    {
+        cargando = true;
+        error = null;
+        mostrarAccesoDenegado = false;
+
+        try
+        {
+            var estado = await AuthenticationStateTask;
+            if (estado.User.Identity?.IsAuthenticated == true)
+            {
+                mostrarAccesoDenegado = true;
+                return;
+            }
+
+            if (!await UsuarioService.HayUsuariosAsync())
+            {
+                NavigationManager.NavigateTo("/configuracion-inicial", replace: true);
+                return;
+            }
+
+            var rutaRelativa = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+            var destino = string.IsNullOrWhiteSpace(rutaRelativa) ? "/dashboard" : $"/{rutaRelativa}";
+            var login = $"/login?returnUrl={Uri.EscapeDataString(destino)}";
+            NavigationManager.NavigateTo(login, replace: true);
+        }
+        catch (Exception)
+        {
+            error = "No se pudo verificar la sesión. Intente nuevamente.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private Task Reintentar() => RedirigirSiCorrespondeAsync();
+}

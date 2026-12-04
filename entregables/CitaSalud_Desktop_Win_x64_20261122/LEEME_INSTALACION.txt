@@ -1,0 +1,290 @@
+ENTREGABLE CITA SALUD DESKTOP
+Windows x64 - Version 1.1.1 - 22/11/2026
+======================================================================
+
+1. CONTENIDO
+----------------------------------------------------------------------
+
+Aplicacion\
+  CitaSalud.Desktop.exe
+  Publicacion autocontenida de la aplicacion Desktop/WPF Blazor Hybrid.
+  No requiere instalar .NET 9 ni copiar archivos desde Visual Studio.
+
+BaseDatos\
+  CitaSaludDB_Entregable_20261122.bak
+  Respaldo completo de CitaSaludDB con el esquema de autenticacion ya
+  aplicado. No contiene usuarios ni contrasenas conocidas.
+
+  RestaurarBaseDatos.cmd / RestaurarBaseDatos.ps1
+  Restaura la base incluida en la entrega.
+
+  ConfigurarBaseDatos.cmd / ConfigurarBaseDatos.ps1
+  Ajusta la cadena de conexion de la aplicacion.
+
+  SQL_Actualizar_Usuarios_Autenticacion.sql
+  Script transaccional e idempotente para agregar el esquema de usuarios
+  a una base clinica existente. NO inserta usuarios ni contrasenas.
+
+  SQL_Verificar_Usuarios_Autenticacion.sql
+  Verifica tabla, columnas, indices, FK, roles y datos de usuarios sin
+  mostrar hashes ni sales.
+
+  SQL_Actualizar_Recetas_Especialidades_Multiples.sql
+  Script idempotente para bases legacy que todavia no tengan el esquema
+  de recetas, medicamentos y especialidades multiples.
+
+  SQL_Verificar_Recetas_Especialidades_Multiples.sql
+  Verifica el esquema y los datos de la actualizacion clinica.
+
+INSTALAR.cmd
+  Instalador guiado: restaura la base, configura el servidor e inicia la app.
+
+ComprobarRequisitos.cmd
+  Verifica sistema operativo, SQL Server, sqlcmd, WebView2 y archivos.
+
+SHA256SUMS.txt
+  Huellas SHA-256 de los principales archivos del paquete.
+
+
+2. REQUISITOS DE LA MAQUINA DESTINO
+----------------------------------------------------------------------
+
+- Windows 10 u 11, arquitectura x64.
+- Microsoft Edge WebView2 Runtime.
+  Descarga: https://developer.microsoft.com/microsoft-edge/webview2/
+- SQL Server 2019 o posterior. SQL Server Express es suficiente.
+- SQL Server Management Studio o SQL Server Command Line Utilities (sqlcmd).
+- Permisos para instalar/iniciar el servicio SQL Server.
+
+La aplicacion es autocontenida y NO requiere instalar .NET 9.
+
+
+3. INSTALACION RECOMENDADA
+----------------------------------------------------------------------
+
+1) Extraiga todo el paquete en una carpeta estable, por ejemplo:
+
+   C:\CitaSalud\
+
+2) Instale SQL Server Express si aun no existe. Se recomienda:
+   - Edition: Express.
+   - Feature: Database Engine.
+   - Mixed Mode o Windows Authentication.
+   - Agregue el usuario de Windows que ejecutara CitaSalud como inicio de
+     sesion de Windows / administrador de SQL Server.
+
+3) Instale Microsoft Edge WebView2 Runtime.
+
+4) Abra "ComprobarRequisitos.cmd" y confirme que los componentes estén OK.
+
+5) Haga doble clic en "INSTALAR.cmd" y acepte la elevacion a administrador.
+   El instalador solicitara el nombre del servidor SQL.
+
+   Ejemplos:
+   - Instancia local predeterminada de SQL Express:  .\SQLEXPRESS
+   - Instancia local predeterminada (no Express):  localhost
+   - SQL Server en otra maquina:  SERVIDOR\SQLEXPRESS
+
+6) Confirme el reemplazo solamente si desea transferir exactamente los datos
+   incluidos en esta entrega. Si la base ya existe y tiene informacion que
+   necesita conservar, cancele y haga su propio respaldo antes de continuar.
+
+7) Al finalizar, CitaSalud se iniciara automaticamente. En adelante puede
+   ejecutarlo con:
+
+   C:\CitaSalud\Aplicacion\CitaSalud.Desktop.exe
+
+Si la aplicacion se instala en otra carpeta, el archivo appsettings.json queda
+configurado junto al ejecutable dentro de esa carpeta.
+
+
+4. PRIMER ACCESO Y CONFIGURACION INICIAL
+----------------------------------------------------------------------
+
+El respaldo de entrega contiene deliberadamente CERO usuarios. No existe un
+usuario administrador, contrasena o clave predeterminada.
+
+Al abrir CitaSalud por primera vez:
+
+1. La aplicacion mostrara "Configuracion de acceso".
+2. Cree el administrador inicial.
+3. Indique un nombre de usuario unico y un nombre completo.
+4. Seleccione el doctor activo que se asociara a esa cuenta. El vinculo con
+   un doctor es obligatorio, incluso para el administrador.
+5. Cree una contrasena temporal que incluya al menos:
+   - 8 caracteres;
+   - una letra mayuscula;
+   - una letra minuscula;
+   - un digito;
+   - un caracter especial.
+6. Confirme la contrasena y cree la cuenta.
+7. Inicie sesion con las credenciales indicadas.
+8. Complete el cambio de contrasena personal solicitado.
+
+La pantalla de configuracion inicial deja de estar disponible en cuanto existe
+la primera cuenta. Para crear cuentas adicionales, el administrador debe
+entrar en la seccion "Usuarios".
+
+RECOMENDACION OPERATIVA:
+- Use una cuenta administrativa nominal, no compartida.
+- Entregue al medico una cuenta con rol "Medico" y su doctor vinculado.
+- Guarde las credenciales en un gestor seguro; no las incluya en este paquete.
+
+
+5. ROLES Y ALCANCE DE ACCESO
+----------------------------------------------------------------------
+
+Administrador
+- Acceso global a la informacion clinica de CitaSaludDB.
+- Puede administrar doctores, usuarios, estados, roles y contrasenas.
+- Puede crear administradores y medicos.
+- No puede cambiar su propio rol, doctor vinculado ni estado mientras su
+  sesion este activa. Esto evita privilegios obsoletos en memoria.
+
+Medico
+- Solo puede consultar y operar citas, consultas, historias clinicas, recetas,
+  informes asociados e impressions que pertenezcan a su doctor vinculado.
+- En Citas y Consultas, el selector de doctor queda bloqueado y se asigna
+  automaticamente el doctor vinculado.
+- El servicio tambien rechaza asignar una consulta, receta, historia o
+  impresion a otro doctor; la restriccion no depende solamente de la UI.
+
+Doctores, pacientes, especialidades y aseguradoras se conservan como
+catalogos generales de la institucion. El aislamiento estricto se aplica a
+los datos clinicos asociados y a sus operaciones por identificador.
+
+
+6. ACTUALIZACION DE UNA BASE DE DATOS EXISTENTE
+----------------------------------------------------------------------
+
+Si ya tiene CitaSaludDB y no desea restaurar el .bak incluido:
+
+1. Realice un respaldo completo y verifique que pueda restaurarse.
+2. Abra SQL Server Management Studio con permisos suficientes.
+3. Ejecute, en este orden:
+   - BaseDatos\SQL_Actualizar_Recetas_Especialidades_Multiples.sql
+   - BaseDatos\SQL_Actualizar_Usuarios_Autenticacion.sql
+4. Verifique con:
+   - BaseDatos\SQL_Verificar_Recetas_Especialidades_Multiples.sql
+   - BaseDatos\SQL_Verificar_Usuarios_Autenticacion.sql
+5. Copie la nueva Aplicacion sobre la instalacion existente o instale el
+   paquete en una carpeta nueva.
+6. Inicie la aplicacion y cree el administrador inicial si la base aun no
+   contiene usuarios.
+
+Los scripts son transaccionales e idempotentes. El script de usuarios no
+inserta cuentas, hashes, sales ni contrasenas y no modifica deliberadamente
+las tablas clinicas existentes.
+
+
+7. INSTALACION MANUAL DE LA BASE DE DATOS
+----------------------------------------------------------------------
+
+Si prefiere usar SQL Server Management Studio:
+
+1. Restaure el archivo:
+   BaseDatos\CitaSaludDB_Entregable_20261122.bak
+
+2. Destino:
+   Base de datos: CitaSaludDB
+   Archivos de datos: use las rutas predeterminadas de SQL Server.
+   Si es una restauracion sobre una base existente, use WITH REPLACE.
+
+3. Edite:
+   Aplicacion\appsettings.json
+
+   La cadena debe quedar, por ejemplo:
+
+   "CitaSaludDB": "Server=.\\SQLEXPRESS;Database=CitaSaludDB;Trusted_Connection=True;TrustServerCertificate=True;"
+
+4) Inicie Aplicacion\CitaSalud.Desktop.exe.
+
+
+8. AUTENTICACION SQL SERVER Y SEGURIDAD DE LA APLICACION
+----------------------------------------------------------------------
+
+El instalador utiliza Windows Integrated Authentication, que es la opcion
+recomendada para una aplicacion medica local.
+
+Si debe usar autenticacion SQL Server, edite Aplicacion\appsettings.json y
+sustituya Trusted_Connection=True por:
+
+User Id=USUARIO_SQL;Password=CONTRASENA;
+
+Proteja ese archivo y limite los permisos de lectura del usuario que ejecuta
+la aplicacion.
+
+Las contrasenas de CitaSalud:
+- se almacenan como hashes PBKDF2-HMAC-SHA256;
+- usan una sal aleatoria de 16 bytes por cuenta;
+- aplican 210000 iteraciones;
+- se comparan en tiempo constante;
+- nunca se almacenan ni se muestran en texto plano.
+
+La sesion de la aplicacion es local al proceso WPF y se pierde al salir.
+El cierre de sesion elimina de memoria el usuario, rol y doctor.
+
+
+9. FUNCIONALIDAD CLINICA INCLUIDA
+----------------------------------------------------------------------
+
+- Agenda de citas del dia con busqueda que conserva el filtro del dia.
+- Consultas con diagnostico, constantes vitales y edicion.
+- Historial clinico unico por consulta.
+- Recetas medicas por consulta: alta, edicion, medicamentos e impresion A4.
+- Informes digitales asociados a la atencion clinica.
+- Consulta imprimible A4 con datos del paciente, constantes y diagnostico.
+- Varias especialidades por doctor.
+- Consultas nuevas con historia clinica pendiente, sin duplicados.
+- Las notas medicas internas no se imprimen para el paciente.
+- Campos de fecha y hora adaptables que permanecen dentro de la ventana en
+  Citas, Consultas y el dialogo de nueva consulta.
+
+
+10. SOLUCION DE PROBLEMAS
+----------------------------------------------------------------------
+
+La aplicacion no inicia:
+- Ejecute ComprobarRequisitos.cmd.
+- Verifique que WebView2 Runtime este instalado.
+- Revise %LOCALAPPDATA%\CitaSalud\logs\citasalud-YYYYMMDD.log.
+
+No encuentra la base de datos:
+- Confirme que el servicio MSSQL$SQLEXPRESS o MSSQLSERVER este iniciado.
+- Verifique el nombre del servidor en Aplicacion\appsettings.json.
+- Confirme que el usuario de Windows tenga permisos sobre la base.
+
+La pantalla solicita configurar el administrador:
+- Es el comportamiento esperado cuando la tabla Usuarios esta vacia.
+- Cree la primera cuenta; no se proporcionara ninguna credencial predeterminada.
+
+Un usuario no puede entrar:
+- Verifique que la cuenta y el doctor vinculado esten activos.
+- Si el administrador restablecio la contrasena, el usuario debe cambiarla
+  nuevamente en el siguiente acceso.
+
+Error al restaurar:
+- Ejecute INSTALAR.cmd como administrador.
+- Compruebe que sqlcmd este en el PATH.
+- Puede restaurar manualmente el .bak con SQL Server Management Studio.
+
+No se abre la vista de impresion:
+- CitaSalud usa la funcion window.print() del sistema.
+- Debe existir una impresora configurada en Windows.
+- Verifique tambien los permisos de impresion del usuario.
+
+
+11. CONTENIDO DEL RESPALDO ENTREGADO
+----------------------------------------------------------------------
+
+El respaldo fue generado el 22/11/2026 e incluye el estado vigente de
+CitaSaludDB: 1 doctor, 1 paciente, 4 consultas, 2 historias clinicas,
+1 receta, 28 especialidades y los datos de catalogo relacionados. Incluye
+las cuatro migraciones EF registradas, incluida AddUsuariosAutenticacion.
+
+La tabla Usuarios contiene 0 registros en la entrega por diseño. Las pruebas
+de autenticacion y aislamiento se realizaron sobre copias separadas y no se
+dejaron datos de prueba, usuarios ni contrasenas en el respaldo final.
+
+Para comprobar la integridad del paquete, compare las huellas del archivo
+SHA256SUMS.txt y del archivo .zip.sha256.txt distribuidos junto al ZIP.

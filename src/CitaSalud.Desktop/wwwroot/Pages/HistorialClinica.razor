@@ -1,0 +1,289 @@
+@page "/historial"
+@namespace CitaSalud.Desktop.Pages
+@attribute [Authorize]
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Exceptions
+@using CitaSalud.Domain.Services
+@using CitaSalud.Infrastructure.Services
+@using Microsoft.AspNetCore.Components.Routing
+@inject ClinicalService ClinicalService
+@inject NavigationManager NavigationManager
+
+<MudCard Elevation="4" Class="pa-6">
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudText Typo="Typo.h5">Historial Clínico</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="CargarAsync">
+            Actualizar
+        </MudButton>
+    </MudStack>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2">
+        Diagnósticos, recetas y copia imprimible de las consultas
+    </MudText>
+    <FiltroFechas OnAplicar="AplicarFiltroFechas" />
+    <MudDivider Class="my-4" />
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="mt-8" />
+    }
+    else if (errorCarga is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+    }
+    else
+    {
+        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="mt-4">
+            <thead>
+                <tr>
+                    <th>Consulta</th>
+                    <th>Paciente</th>
+                    <th>Doctor</th>
+                    <th>Diagnóstico</th>
+                    <th>Recetas</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var consulta in consultas)
+                {
+                    <tr>
+                        <td>
+                            <MudText Typo="Typo.body2">#@consulta.Id</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                @consulta.FechaHora.ToString("dd/MM/yyyy HH:mm")
+                            </MudText>
+                        </td>
+                        <td>
+                            <MudText Typo="Typo.body2">@consulta.Paciente?.Nombre</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@consulta.Paciente?.Documento</MudText>
+                        </td>
+                        <td>
+                            <MudText Typo="Typo.body2">@consulta.Doctor?.Nombre</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                @(consulta.Doctor?.GetEspecialidadesResumen() ?? "General")
+                            </MudText>
+                        </td>
+                        <td>
+                            @if (DiagnosticoPendiente(consulta))
+                            {
+                                <MudChip T="string" Color="Color.Warning" Size="Size.Small">Pendiente de registrar</MudChip>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2">@consulta.HistoriaClinica?.Diagnostico</MudText>
+                                @if (!string.IsNullOrWhiteSpace(consulta.HistoriaClinica?.CodigoDiagnostico))
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                        CIE-10: @consulta.HistoriaClinica?.CodigoDiagnostico
+                                    </MudText>
+                                }
+                            }
+                        </td>
+                        <td>
+                            @if (GetRecetas(consulta.Id).Count == 0)
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">Sin recetas</MudText>
+                            }
+                            else
+                            {
+                                <MudStack Row="false" Spacing="1">
+                                    @foreach (var receta in GetRecetas(consulta.Id))
+                                    {
+                                        <MudStack Row="true" Spacing="0" AlignItems="AlignItems.Center">
+                                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                                       StartIcon="@Icons.Material.Filled.Print"
+                                                       OnClick="@(() => ImprimirReceta(receta.Id))">
+                                                Receta #@receta.Id
+                                            </MudButton>
+                                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                                       StartIcon="@Icons.Material.Filled.Edit"
+                                                       OnClick="@(() => AbrirEditarReceta(consulta, receta.Id))">
+                                                Editar
+                                            </MudButton>
+                                        </MudStack>
+                                    }
+                                </MudStack>
+                            }
+                        </td>
+                        <td>
+                            <MudStack Row="true" Spacing="1">
+                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                           Color="@(DiagnosticoPendiente(consulta) ? Color.Warning : Color.Primary)"
+                                           StartIcon="@Icons.Material.Filled.EditNote"
+                                           OnClick="@(() => AbrirEvaluacion(consulta))">
+                                    Diagnóstico
+                                </MudButton>
+                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.Medication"
+                                           OnClick="@(() => AbrirNuevaReceta(consulta))">
+                                    Receta
+                                </MudButton>
+                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.Print"
+                                           OnClick="@(() => ImprimirConsulta(consulta.Id))">
+                                    Imprimir
+                                </MudButton>
+                            </MudStack>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+</MudCard>
+
+@if (consultaEvaluacion is not null)
+{
+    <div class="dialog-overlay"></div>
+    <div class="dialog-panel">
+        <EvaluacionClinicaDialog ConsultaId="@consultaEvaluacion.Id"
+                                  OnGuardada="CerrarDialogosYActualizar"
+                                  OnCancelar="CerrarDialogos" />
+    </div>
+}
+
+@if (consultaReceta is not null)
+{
+    <div class="dialog-overlay"></div>
+    <div class="dialog-panel">
+        <RecetaMedicaDialog ConsultaId="@consultaReceta.Id"
+                            RecetaId="@recetaEnEdicionId"
+                            OnGuardada="CerrarDialogosYActualizarReceta"
+                            OnCancelar="CerrarDialogos" />
+    </div>
+}
+
+@code {
+    private List<Consulta> consultas = new();
+    private readonly Dictionary<int, List<RecetaMedica>> recetasPorConsulta = new();
+    private bool cargando = true;
+    private string? errorCarga;
+
+    private Consulta? consultaEvaluacion;
+    private Consulta? consultaReceta;
+    private int? recetaEnEdicionId;
+
+    // Filtro opcional por rango de fechas (vacío = todo el histórico).
+    private DateTime? filtroDesde;
+    private DateTime? filtroHasta;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarAsync();
+    }
+
+    private bool EnRango(Consulta consulta)
+    {
+        if (filtroDesde.HasValue && consulta.FechaHora.Date < filtroDesde.Value.Date)
+            return false;
+        if (filtroHasta.HasValue && consulta.FechaHora.Date > filtroHasta.Value.Date)
+            return false;
+        return true;
+    }
+
+    private async Task AplicarFiltroFechas((DateTime? Desde, DateTime? Hasta) rango)
+    {
+        filtroDesde = rango.Desde;
+        filtroHasta = rango.Hasta;
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        cargando = true;
+        errorCarga = null;
+        StateHasChanged();
+        try
+        {
+            var todas = await ClinicalService.ListarConsultasAsync();
+            consultas = todas.Where(EnRango).OrderByDescending(c => c.FechaHora).ToList();
+            var recetas = await ClinicalService.ListarRecetasPorConsultasAsync(consultas.Select(c => c.Id));
+            recetasPorConsulta.Clear();
+            foreach (var receta in recetas)
+            {
+                if (!recetasPorConsulta.TryGetValue(receta.ConsultaId, out var lista))
+                {
+                    lista = new List<RecetaMedica>();
+                    recetasPorConsulta[receta.ConsultaId] = lista;
+                }
+                lista.Add(receta);
+            }
+        }
+        catch (ClinicalException ex)
+        {
+            errorCarga = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"Error al cargar el historial: {ex.Message}";
+            AppLog.Write("ERROR", "HistorialClinica.CargarAsync", ex);
+        }
+        finally
+        {
+            cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private List<RecetaMedica> GetRecetas(int consultaId)
+    {
+        return recetasPorConsulta.TryGetValue(consultaId, out var recetas)
+            ? recetas
+            : new List<RecetaMedica>();
+    }
+
+    private static bool DiagnosticoPendiente(Consulta consulta)
+    {
+        var diagnostico = consulta.HistoriaClinica?.Diagnostico;
+        return string.IsNullOrWhiteSpace(diagnostico) ||
+               diagnostico == "Diagnóstico pendiente de registrar" ||
+               diagnostico == "Consulta inicial";
+    }
+
+    private void AbrirEvaluacion(Consulta consulta)
+    {
+        consultaEvaluacion = consulta;
+    }
+
+    private void AbrirNuevaReceta(Consulta consulta)
+    {
+        consultaReceta = consulta;
+        recetaEnEdicionId = null;
+    }
+
+    private void AbrirEditarReceta(Consulta consulta, int recetaId)
+    {
+        consultaReceta = consulta;
+        recetaEnEdicionId = recetaId;
+    }
+
+    private void CerrarDialogos()
+    {
+        consultaEvaluacion = null;
+        consultaReceta = null;
+        recetaEnEdicionId = null;
+    }
+
+    private async Task CerrarDialogosYActualizar()
+    {
+        CerrarDialogos();
+        await CargarAsync();
+    }
+
+    private async Task CerrarDialogosYActualizarReceta(RecetaMedica receta)
+    {
+        CerrarDialogos();
+        await CargarAsync();
+    }
+
+    private void ImprimirConsulta(int consultaId)
+    {
+        NavigationManager.NavigateTo($"/impresion/consulta/{consultaId}");
+    }
+
+    private void ImprimirReceta(int recetaId)
+    {
+        NavigationManager.NavigateTo($"/impresion/receta/{recetaId}");
+    }
+}

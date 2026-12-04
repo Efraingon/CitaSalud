@@ -1,0 +1,22 @@
+/* Custom properties for the Blazor Hybrid WPF app */
+:root {
+    --mud-paper-background: #ffffff;
+    --mud-body-background: #ffffff;
+    --mud-appbar-background: #1B3A5C;
+    --mud-drawer-container-background: #F7F9FC;
+}
+
+/* Way to override MudBlazor colors programmatically via JS interop if needed */
+body {
+    font-family: 'Roboto', 'Roboto Draft', Helvetica, Arial, sans-serif;
+    background-color: #fafafa;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+    .mud-card-transitions,
+    .mud-tabs .mud-tab {
+        transition: none;
+        animation: none;
+    }
+}

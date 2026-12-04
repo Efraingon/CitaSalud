@@ -1,0 +1,100 @@
+@page "/impresion/consulta/{ConsultaId:int}/completa"
+@namespace CitaSalud.Desktop.Pages
+@attribute [Authorize]
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Infrastructure.Services
+@using Microsoft.AspNetCore.Components.Routing
+@inject ClinicalService ClinicalService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<div class="print-toolbar no-print">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+               OnClick="ImprimirAsync">
+        Imprimir ambos documentos
+    </MudButton>
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="Volver">
+        Volver
+    </MudButton>
+</div>
+
+@if (cargando)
+{
+    <MudProgressCircular Indeterminate="true" Class="my-8" />
+}
+else if (errorCarga is not null)
+{
+    <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+}
+else if (consulta is not null)
+{
+    <MudAlert Severity="Severity.Info" Dense="true" Class="no-print mb-2">
+        Se imprimirán @(recetas.Count == 0 ? "la consulta" : "la consulta y la(s) receta(s)") en el mismo trabajo de impresión, cada documento en su propia hoja.
+    </MudAlert>
+
+    <ConsultaDocumento Consulta="consulta" />
+
+    @foreach (var receta in recetas)
+    {
+        <div class="page-break" aria-hidden="true"></div>
+        <RecetaDocumento Receta="receta" />
+    }
+
+    @if (recetas.Count == 0)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="no-print mt-2">
+            Esta consulta todavía no tiene recetas asociadas, por eso solo se imprime la consulta.
+        </MudAlert>
+    }
+}
+
+@code {
+    [Parameter] public int ConsultaId { get; set; }
+
+    private Consulta? consulta;
+    private List<RecetaMedica> recetas = new();
+    private bool cargando = true;
+    private string? errorCarga;
+    private string volverA = RutaImpresion.DestinoPorDefecto;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        volverA = RutaImpresion.DestinoVolver(NavigationManager);
+
+        try
+        {
+            consulta = await ClinicalService.ObtenerConsultaParaImpresionAsync(ConsultaId);
+            if (consulta is null)
+            {
+                errorCarga = "No se encontró la consulta solicitada.";
+                return;
+            }
+
+            recetas = consulta.Recetas?.OrderBy(r => r.Id).ToList() ?? new List<RecetaMedica>();
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"No se pudo cargar la consulta: {ex.Message}";
+            AppLog.Write("ERROR", "ImpresionConsultaCompleta.OnParametersSetAsync", ex);
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("window.print");
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"No se pudo abrir la vista de impresión: {ex.Message}";
+            AppLog.Write("ERROR", "ImpresionConsultaCompleta.ImprimirAsync", ex);
+        }
+    }
+
+    private void Volver() => NavigationManager.NavigateTo(volverA);
+}

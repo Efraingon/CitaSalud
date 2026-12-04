@@ -1,0 +1,721 @@
+@page "/usuarios"
+@namespace CitaSalud.Desktop.Pages.Auth
+@attribute [Authorize(Roles = "Administrador")]
+@using Microsoft.AspNetCore.Authorization
+@using CitaSalud.Desktop.Authentication
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Enums
+@using CitaSalud.Domain.Exceptions
+@using CitaSalud.Infrastructure.Services
+@inject UsuarioService UsuarioService
+@inject ClinicalService ClinicalService
+
+<PageTitle>Usuarios · CitaSalud</PageTitle>
+
+<MudPaper Elevation="4" Class="pa-6">
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+        <div>
+            <MudText Typo="Typo.h5">Gestión de usuarios</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-1">
+                Administradores con alcance global y médicos vinculados a un doctor.
+            </MudText>
+        </div>
+        <MudSpacer />
+        @if (!mostrarFormulario)
+        {
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.PersonAdd"
+                       Disabled="@cargando"
+                       OnClick="AbrirNuevoUsuario">
+                Nuevo usuario
+            </MudButton>
+        }
+    </MudStack>
+
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-4">
+        Los usuarios no se eliminan para conservar la trazabilidad. Para retirar acceso, desactive la cuenta.
+    </MudAlert>
+
+    @if (cargando)
+    {
+        <div class="d-flex justify-center py-8" role="status">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(errorCarga))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@errorCarga</MudAlert>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="mt-4" OnClick="CargarUsuariosAsync">
+            Reintentar
+        </MudButton>
+    }
+    else
+    {
+        <MudGrid Spacing="4" Class="mb-5">
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="1" Class="pa-4 user-stat">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Usuarios registrados</MudText>
+                    <MudText Typo="Typo.h4">@usuarios.Count</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="1" Class="pa-4 user-stat">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Administradores</MudText>
+                    <MudText Typo="Typo.h4">@usuarios.Count(u => u.Rol == RolUsuario.Administrador)</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudPaper Elevation="1" Class="pa-4 user-stat">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Cuentas activas</MudText>
+                    <MudText Typo="Typo.h4">@usuarios.Count(u => u.Estado)</MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        @if (mostrarFormulario)
+        {
+            <MudPaper Elevation="2" Class="pa-5 mb-6 user-form-panel">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+                    <MudText Typo="Typo.h6">@(modoEdicion ? $"Editar usuario #{formulario.Id}" : "Registrar nuevo usuario")</MudText>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Close" OnClick="CancelarFormulario">
+                        Cerrar
+                    </MudButton>
+                </MudStack>
+
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="formulario.NombreUsuario"
+                                      Label="Nombre de usuario"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      Required
+                                      MaxLength="80"
+                                      Disabled="@guardando"
+                                      ReadOnly="@modoEdicion"
+                                      HelperText="No se puede modificar después de crear la cuenta." />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="formulario.NombreCompleto"
+                                      Label="Nombre completo"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      Required
+                                      MaxLength="150"
+                                      Disabled="@guardando" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="formulario.Correo"
+                                      Label="Correo electrónico"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      MaxLength="150"
+                                      Disabled="@guardando"
+                                      Error="@(!string.IsNullOrWhiteSpace(formulario.Correo) && !AuthValidation.EsCorreoValido(formulario.Correo))"
+                                      ErrorText="Ingrese un correo electrónico válido." />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="formulario.Telefono"
+                                      Label="Teléfono"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      MaxLength="20"
+                                      Disabled="@guardando" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <label class="native-field-label" for="user-role-select">Rol (obligatorio)</label>
+                        <select id="user-role-select"
+                                class="native-select"
+                                @bind="formulario.Rol"
+                                disabled="@guardando">
+                            <option value="@RolUsuario.Administrador">Administrador — toda la información</option>
+                            <option value="@RolUsuario.Medico">Médico — solo doctor vinculado</option>
+                        </select>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        @if (doctoresActivos.Count > 0)
+                        {
+                            <label class="native-field-label" for="user-doctor-select">Doctor vinculado (obligatorio)</label>
+                            <select id="user-doctor-select"
+                                    class="native-select"
+                                    @bind="doctorIdFormulario"
+                                    disabled="@guardando">
+                                <option value="0">— Seleccione un doctor —</option>
+                                @foreach (var doctor in doctoresActivos)
+                                {
+                                    <option value="@doctor.Id">@doctor.Nombre</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            <MudTextField T="int"
+                                          @bind-Value="doctorIdFormulario"
+                                          Label="DoctorId (fallback)"
+                                          Variant="Variant.Outlined"
+                                          FullWidth
+                                          Required
+                                          InputType="InputType.Number"
+                                          Disabled="@guardando"
+                                          HelperText="No hay doctores activos registrados; indique el identificador obligatorio." />
+                        }
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <div class="d-flex flex-column gap-2 mt-4">
+                            <MudCheckBox T="bool" @bind-Value="formulario.Estado" Color="Color.Primary" Disabled="@guardando">
+                                <MudText Typo="Typo.body2">Cuenta activa</MudText>
+                            </MudCheckBox>
+                            <MudCheckBox T="bool" @bind-Value="formulario.RequiereCambiarContrasena" Color="Color.Warning" Disabled="@guardando">
+                                <MudText Typo="Typo.body2">Requiere cambiar contraseña en el próximo acceso</MudText>
+                            </MudCheckBox>
+                        </div>
+                    </MudItem>
+
+                    @if (!modoEdicion)
+                    {
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="nuevaContrasena"
+                                          Label="Contraseña temporal"
+                                          Variant="Variant.Outlined"
+                                          FullWidth
+                                          Required
+                                          Disabled="@guardando"
+                                          InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                                          Adornment="Adornment.End"
+                                          AdornmentIcon="@(mostrarContrasena ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                          AdornmentAriaLabel="@(mostrarContrasena ? "Ocultar contraseña" : "Mostrar contraseña")"
+                                          OnAdornmentClick="AlternarVisibilidadContrasena"
+                                          autocomplete="new-password" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudTextField @bind-Value="confirmarContrasena"
+                                          Label="Confirmar contraseña temporal"
+                                          Variant="Variant.Outlined"
+                                          FullWidth
+                                          Required
+                                          Disabled="@guardando"
+                                          InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                                          autocomplete="new-password" />
+                        </MudItem>
+                    }
+                </MudGrid>
+
+                <div class="auth-password-rules mt-4">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Requisitos de contraseña</MudText>
+                    <ul>
+                        @foreach (var regla in AuthValidation.ObtenerReglasContrasena())
+                        {
+                            <li>@regla</li>
+                        }
+                    </ul>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(errorGuardado))
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mt-4">
+                        @errorGuardado
+                    </MudAlert>
+                }
+
+                <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-6">
+                    <MudButton Variant="Variant.Text" Disabled="@guardando" OnClick="CancelarFormulario">Cancelar</MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               Disabled="@guardando"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               OnClick="GuardarUsuarioAsync">
+                        @(modoEdicion ? "Guardar cambios" : "Crear usuario")
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        @if (usuarioRestablecer is not null)
+        {
+            <MudPaper Elevation="2" Class="pa-5 mb-6 user-form-panel">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+                    <div>
+                        <MudText Typo="Typo.h6">Restablecer contraseña</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                            Usuario: @usuarioRestablecer.NombreUsuario
+                        </MudText>
+                    </div>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="CancelarRestablecimiento">Cancelar</MudButton>
+                </MudStack>
+
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="nuevaContrasena"
+                                      Label="Nueva contraseña"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      Required
+                                      Disabled="@restableciendo"
+                                      InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                                      Adornment="Adornment.End"
+                                      AdornmentIcon="@(mostrarContrasena ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                      AdornmentAriaLabel="@(mostrarContrasena ? "Ocultar contraseña" : "Mostrar contraseña")"
+                                      OnAdornmentClick="AlternarVisibilidadContrasena"
+                                      autocomplete="new-password" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="confirmarContrasena"
+                                      Label="Confirmar nueva contraseña"
+                                      Variant="Variant.Outlined"
+                                      FullWidth
+                                      Required
+                                      Disabled="@restableciendo"
+                                      InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                                      autocomplete="new-password" />
+                    </MudItem>
+                </MudGrid>
+
+                <div class="auth-password-rules mt-4">
+                    <ul>
+                        @foreach (var regla in AuthValidation.ObtenerReglasContrasena())
+                        {
+                            <li>@regla</li>
+                        }
+                    </ul>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(errorRestablecer))
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mt-4">
+                        @errorRestablecer
+                    </MudAlert>
+                }
+
+                <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-5">
+                    <MudButton Variant="Variant.Text" Disabled="@restableciendo" OnClick="CancelarRestablecimiento">Cancelar</MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Warning"
+                               Disabled="@restableciendo"
+                               StartIcon="@Icons.Material.Filled.Key"
+                               OnClick="RestablecerContrasenaAsync">
+                        Restablecer contraseña
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        <div class="users-table-wrapper">
+            <MudSimpleTable Hover="true" Striped="true" Bordered="true" Dense="true">
+                <thead>
+                    <tr>
+                        <th>Usuario</th>
+                        <th>Nombre completo</th>
+                        <th>Rol / alcance</th>
+                        <th>Doctor</th>
+                        <th>Contacto</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (usuarios.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7">
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary text-center py-4">
+                                    Todavía no hay usuarios registrados.
+                                </MudText>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var usuario in usuarios)
+                        {
+                            <tr>
+                                <td>
+                                    <MudText Typo="Typo.body2"><strong>@usuario.NombreUsuario</strong></MudText>
+                                    @if (usuario.RequiereCambiarContrasena)
+                                    {
+                                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">Debe cambiar contraseña</MudChip>
+                                    }
+                                </td>
+                                <td>@usuario.NombreCompleto</td>
+                                <td>
+                                    <MudChip T="string" Color="@(usuario.Rol == RolUsuario.Administrador ? Color.Primary : Color.Info)" Size="Size.Small">
+                                        @(usuario.Rol == RolUsuario.Administrador ? "Administrador" : "Médico")
+                                    </MudChip>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                                        @(usuario.Rol == RolUsuario.Administrador ? "Toda la información" : "Solo doctor vinculado")
+                                    </MudText>
+                                </td>
+                                <td>@ObtenerNombreDoctor(usuario.DoctorId)</td>
+                                <td>
+                                    <MudText Typo="Typo.body2">@ObtenerValorOEmDash(usuario.Correo)</MudText>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@ObtenerValorOEmDash(usuario.Telefono)</MudText>
+                                </td>
+                                <td>
+                                    <MudChip T="string" Color="@(usuario.Estado ? Color.Success : Color.Error)" Size="Size.Small">
+                                        @(usuario.Estado ? "Activo" : "Inactivo")
+                                    </MudChip>
+                                    @if (usuario.UltimoAcceso is DateTime ultimoAcceso)
+                                    {
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                                            Último acceso: @ultimoAcceso.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                        </MudText>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="users-table-actions">
+                                        <MudButton Variant="Variant.Text"
+                                                   Color="Color.Primary"
+                                                   Size="Size.Small"
+                                                   StartIcon="@Icons.Material.Filled.Edit"
+                                                   OnClick="@(() => EditarUsuarioAsync(usuario.Id))">
+                                            Editar
+                                        </MudButton>
+                                        <MudButton Variant="Variant.Text"
+                                                   Color="Color.Warning"
+                                                   Size="Size.Small"
+                                                   StartIcon="@Icons.Material.Filled.Key"
+                                                   OnClick="@(() => PrepararRestablecimiento(usuario))">
+                                            Restablecer
+                                        </MudButton>
+                                        <MudButton Variant="Variant.Text"
+                                                   Color="@(usuario.Estado ? Color.Error : Color.Success)"
+                                                   Size="Size.Small"
+                                                   StartIcon="@(usuario.Estado ? Icons.Material.Filled.Block : Icons.Material.Filled.CheckCircle)"
+                                                   Disabled="@cambiandoEstado"
+                                                   OnClick="@(() => CambiarEstadoAsync(usuario))">
+                                            @(usuario.Estado ? "Desactivar" : "Activar")
+                                        </MudButton>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </div>
+    }
+</MudPaper>
+
+@code {
+    private readonly List<Usuario> usuarios = [];
+    private readonly List<Doctor> doctores = [];
+    private readonly List<Doctor> doctoresActivos = [];
+    private Usuario formulario = new();
+    private Usuario? usuarioRestablecer;
+    private int doctorIdFormulario;
+    private string nuevaContrasena = string.Empty;
+    private string confirmarContrasena = string.Empty;
+    private string? errorCarga;
+    private string? errorGuardado;
+    private string? errorRestablecer;
+    private bool cargando = true;
+    private bool guardando;
+    private bool restableciendo;
+    private bool cambiandoEstado;
+    private bool mostrarFormulario;
+    private bool modoEdicion;
+    private bool mostrarContrasena;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarUsuariosAsync();
+    }
+
+    private async Task CargarUsuariosAsync()
+    {
+        cargando = true;
+        errorCarga = null;
+        try
+        {
+            var listaUsuarios = await UsuarioService.ListarAsync();
+            usuarios.Clear();
+            usuarios.AddRange(listaUsuarios);
+
+            if (doctores.Count == 0)
+            {
+                var listaDoctores = await ClinicalService.ListarDoctoresAsync();
+                doctores.Clear();
+                doctores.AddRange(listaDoctores);
+                doctoresActivos.Clear();
+                doctoresActivos.AddRange(listaDoctores.Where(doctor => doctor.Estado));
+            }
+        }
+        catch (Exception)
+        {
+            errorCarga = "No se pudo cargar la lista de usuarios. Intente nuevamente.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private void AbrirNuevoUsuario()
+    {
+        formulario = new Usuario
+        {
+            Rol = RolUsuario.Medico,
+            Estado = true,
+            RequiereCambiarContrasena = true
+        };
+        doctorIdFormulario = 0;
+        nuevaContrasena = string.Empty;
+        confirmarContrasena = string.Empty;
+        errorGuardado = null;
+        modoEdicion = false;
+        mostrarFormulario = true;
+    }
+
+    private async Task EditarUsuarioAsync(int usuarioId)
+    {
+        errorGuardado = null;
+        try
+        {
+            var usuario = await UsuarioService.ObtenerAsync(usuarioId);
+            if (usuario is null)
+            {
+                errorGuardado = "No se encontró el usuario solicitado.";
+                return;
+            }
+
+            formulario = ClonarUsuario(usuario);
+            doctorIdFormulario = usuario.DoctorId;
+            nuevaContrasena = string.Empty;
+            confirmarContrasena = string.Empty;
+            modoEdicion = true;
+            mostrarFormulario = true;
+        }
+        catch (Exception)
+        {
+            errorGuardado = "No se pudo cargar el usuario para edición.";
+        }
+    }
+
+    private void CancelarFormulario()
+    {
+        mostrarFormulario = false;
+        modoEdicion = false;
+        formulario = new Usuario();
+        doctorIdFormulario = 0;
+        nuevaContrasena = string.Empty;
+        confirmarContrasena = string.Empty;
+        errorGuardado = null;
+    }
+
+    private async Task GuardarUsuarioAsync()
+    {
+        errorGuardado = null;
+        if (!ValidarFormulario())
+            return;
+
+        guardando = true;
+        try
+        {
+            formulario.DoctorId = doctorIdFormulario;
+            if (modoEdicion)
+            {
+                await UsuarioService.ActualizarAsync(formulario);
+            }
+            else
+            {
+                await UsuarioService.CrearAsync(formulario, nuevaContrasena);
+            }
+
+            CancelarFormulario();
+            await CargarUsuariosAsync();
+        }
+        catch (ClinicalException ex)
+        {
+            errorGuardado = ex.Message;
+        }
+        catch (ArgumentException ex)
+        {
+            errorGuardado = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorGuardado = ex.Message;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            errorGuardado = ex.Message;
+        }
+        catch (Exception)
+        {
+            errorGuardado = "No se pudo guardar el usuario. Intente nuevamente.";
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private bool ValidarFormulario()
+    {
+        if (!modoEdicion && !AuthValidation.EsNombreUsuarioValido(formulario.NombreUsuario))
+        {
+            errorGuardado = "Ingrese un nombre de usuario válido de hasta 80 caracteres, sin espacios.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(formulario.NombreCompleto) || formulario.NombreCompleto.Trim().Length > 150)
+        {
+            errorGuardado = "Ingrese el nombre completo del usuario.";
+            return false;
+        }
+
+        if (!AuthValidation.EsCorreoValido(formulario.Correo))
+        {
+            errorGuardado = "Ingrese un correo electrónico válido o déjelo en blanco.";
+            return false;
+        }
+
+        if (formulario.Telefono?.Trim().Length > 20)
+        {
+            errorGuardado = "El teléfono no puede superar 20 caracteres.";
+            return false;
+        }
+
+        if (doctorIdFormulario <= 0)
+        {
+            errorGuardado = "Debe seleccionar o indicar el doctor obligatorio.";
+            return false;
+        }
+
+        if (!modoEdicion)
+        {
+            if (!AuthValidation.EsContrasenaFuerte(nuevaContrasena))
+            {
+                errorGuardado = "La contraseña temporal no cumple los requisitos de seguridad.";
+                return false;
+            }
+
+            if (!string.Equals(nuevaContrasena, confirmarContrasena, StringComparison.Ordinal))
+            {
+                errorGuardado = "La contraseña y su confirmación no coinciden.";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void PrepararRestablecimiento(Usuario usuario)
+    {
+        usuarioRestablecer = usuario;
+        nuevaContrasena = string.Empty;
+        confirmarContrasena = string.Empty;
+        errorRestablecer = null;
+    }
+
+    private void CancelarRestablecimiento()
+    {
+        usuarioRestablecer = null;
+        nuevaContrasena = string.Empty;
+        confirmarContrasena = string.Empty;
+        errorRestablecer = null;
+    }
+
+    private async Task RestablecerContrasenaAsync()
+    {
+        errorRestablecer = null;
+        if (usuarioRestablecer is null)
+            return;
+
+        if (!AuthValidation.EsContrasenaFuerte(nuevaContrasena))
+        {
+            errorRestablecer = "La nueva contraseña no cumple los requisitos de seguridad.";
+            return;
+        }
+
+        if (!string.Equals(nuevaContrasena, confirmarContrasena, StringComparison.Ordinal))
+        {
+            errorRestablecer = "La contraseña y su confirmación no coinciden.";
+            return;
+        }
+
+        restableciendo = true;
+        try
+        {
+            await UsuarioService.RestablecerContrasenaAsync(usuarioRestablecer.Id, nuevaContrasena, requiereCambiar: true);
+            CancelarRestablecimiento();
+            await CargarUsuariosAsync();
+        }
+        catch (ClinicalException ex)
+        {
+            errorRestablecer = ex.Message;
+        }
+        catch (ArgumentException ex)
+        {
+            errorRestablecer = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorRestablecer = ex.Message;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            errorRestablecer = ex.Message;
+        }
+        catch (Exception)
+        {
+            errorRestablecer = "No se pudo restablecer la contraseña.";
+        }
+        finally
+        {
+            restableciendo = false;
+        }
+    }
+
+    private async Task CambiarEstadoAsync(Usuario usuario)
+    {
+        cambiandoEstado = true;
+        errorCarga = null;
+        try
+        {
+            var copia = ClonarUsuario(usuario);
+            copia.Estado = !copia.Estado;
+            await UsuarioService.ActualizarAsync(copia);
+            await CargarUsuariosAsync();
+        }
+        catch (Exception)
+        {
+            errorCarga = $"No se pudo {(usuario.Estado ? "desactivar" : "activar")} la cuenta.";
+        }
+        finally
+        {
+            cambiandoEstado = false;
+        }
+    }
+
+    private void AlternarVisibilidadContrasena() => mostrarContrasena = !mostrarContrasena;
+
+    private string ObtenerNombreDoctor(int doctorId)
+    {
+        return doctores.FirstOrDefault(doctor => doctor.Id == doctorId)?.Nombre ?? $"Doctor #{doctorId}";
+    }
+
+    private static string ObtenerValorOEmDash(string? valor)
+        => string.IsNullOrWhiteSpace(valor) ? "—" : valor;
+
+    private static Usuario ClonarUsuario(Usuario origen)
+    {
+        return new Usuario
+        {
+            Id = origen.Id,
+            NombreUsuario = origen.NombreUsuario,
+            NombreCompleto = origen.NombreCompleto,
+            Correo = origen.Correo,
+            Telefono = origen.Telefono,
+            ContrasenaHash = origen.ContrasenaHash,
+            ContrasenaSalt = origen.ContrasenaSalt,
+            Rol = origen.Rol,
+            DoctorId = origen.DoctorId,
+            Estado = origen.Estado,
+            FechaRegistro = origen.FechaRegistro,
+            UltimoAcceso = origen.UltimoAcceso,
+            RequiereCambiarContrasena = origen.RequiereCambiarContrasena
+        };
+    }
+}

@@ -1,0 +1,200 @@
+@page "/dashboard"
+@page "/"
+@namespace CitaSalud.Desktop.Pages
+@attribute [Authorize]
+@using CitaSalud.Infrastructure.Services
+@inject ClinicalService ClinicalService
+@inject ThemeStateService ThemeState
+
+<MudCard Elevation="4" Class="pa-6 dashboard-card">
+    <MudStack Row="true" Spacing="2" Class="mb-6" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h5">Panel de Métricas</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Size="Size.Small" OnClick="CargarMetricas">Actualizar</MudButton>
+    </MudStack>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">Resumen del estado de la clínica</MudText>
+    <MudDivider Class="my-4" />
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="mt-8" />
+    }
+    else if (errorCarga is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+    }
+    else
+    {
+        <!-- Tarjetas de métricas (sin Pacientes ni Informes digitales) -->
+        <MudGrid Spacing="4">
+            <MudItem xs="6" sm="4" md="2" lg="2">
+                <MudPaper Elevation="2" Class="pa-4 metric-card" Style="border-radius: 16px; border: 1px solid rgba(255,255,255,0.06);">
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1 metric-label">Doctores activos</MudText>
+                    <MudText Typo="Typo.h3" Class="metric-value">@totalDoctoresActivos</MudText>
+                    <MudProgressCircular Size="Size.Small" Class="mt-2" Color="Color.Success" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="6" sm="4" md="2" lg="2">
+                <MudPaper Elevation="2" Class="pa-4 metric-card" Style="border-radius: 16px; border: 1px solid rgba(255,255,255,0.06);">
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1 metric-label">Citas de hoy</MudText>
+                    <MudText Typo="Typo.h3" Class="metric-value">@totalCitasHoy</MudText>
+                    <MudProgressCircular Size="Size.Small" Class="mt-2" Color="Color.Warning" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="6" sm="4" md="2" lg="2">
+                <MudPaper Elevation="2" Class="pa-4 metric-card" Style="border-radius: 16px; border: 1px solid rgba(255,255,255,0.06);">
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1 metric-label">Historias clínicas</MudText>
+                    <MudText Typo="Typo.h3" Class="metric-value">@totalHistoriasClinicas</MudText>
+                    <MudProgressCircular Size="Size.Small" Class="mt-2" Color="Color.Info" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="6" sm="4" md="2" lg="2">
+                <MudPaper Elevation="2" Class="pa-4 metric-card" Style="border-radius: 16px; border: 1px solid rgba(255,255,255,0.06);">
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1 metric-label">Citas pendientes</MudText>
+                    <MudText Typo="Typo.h3" Class="metric-value">@totalCitasPendientes</MudText>
+                    <MudProgressCircular Size="Size.Small" Class="mt-2" Color="Color.Warning" />
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="6" sm="4" md="2" lg="2">
+                <MudPaper Elevation="2" Class="pa-4 metric-card" Style="border-radius: 16px; border: 1px solid rgba(255,255,255,0.06);">
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1 metric-label">Consultas completadas</MudText>
+                    <MudText Typo="Typo.h3" Class="metric-value">@totalConsultasCompletadas</MudText>
+                    <MudProgressCircular Size="Size.Small" Class="mt-2" Color="Color.Success" />
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <MudDivider Class="my-8" />
+
+        <!-- Gráfico de torta: distribución de citas por estado -->
+        <MudText Typo="Typo.h6" Class="mb-4">Distribución de Citas por Estado</MudText>
+        <MudPaper Elevation="2" Class="pa-4 chart-container" Style="border-radius: 14px;">
+            <svg width="100%" height="150" viewBox="0 0 200 200" class="pie-chart">
+                <circle cx="100" cy="100" r="80" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="2" />
+                @if (totalCitasHoy > 0)
+                {
+                    <path d="@GetPiePath(pendientes, totalCitasHoy, "#2D6BFF")" fill="none" stroke="#2D6BFF" stroke-width="12" stroke-linecap="round" />
+                    <path d="@GetPiePath(completadas, totalCitasHoy, "#22C55E")" fill="none" stroke="#22C55E" stroke-width="12" stroke-linecap="round" />
+                    <path d="@GetPiePath(totalCitasHoy - pendientes - completadas, totalCitasHoy, "#EF4444")" fill="none" stroke="#EF4444" stroke-width="12" stroke-linecap="round" />
+                }
+                <text x="100" y="105" text-anchor="middle" fill="@(ThemeState.IsDarkMode ? "#E6EAF2" : "#333333")" font-size="16" font-weight="bold">@totalCitasHoy</text>
+                <text x="100" y="125" text-anchor="middle" fill="@(ThemeState.IsDarkMode ? "#8A94A8" : "#666666")" font-size="12">Citas Hoy</text>
+            </svg>
+            <MudGrid Spacing="2" Class="mt-4">
+                <MudItem xs="12" md="4">
+                    <div class="legend-item">
+                        <span class="legend-dot" style="background:#2D6BFF"></span>
+                        <span class="legend-text">Pendientes: @pendientes</span>
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <div class="legend-item">
+                        <span class="legend-dot" style="background:#22C55E"></span>
+                        <span class="legend-text">Completadas: @completadas</span>
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <div class="legend-item">
+                        <span class="legend-dot" style="background:#EF4444"></span>
+                        <span class="legend-text">Otras: @(totalCitasHoy - pendientes - completadas)</span>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        <MudDivider Class="my-8" />
+
+        <!-- Accesos rápidos con botones más pequeños y mismo tamaño -->
+        <MudText Typo="Typo.h6" Class="mb-4">Accesos rápidos</MudText>
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="3">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth StartIcon="@Icons.Material.Filled.PersonAdd" Size="Size.Small" Href="/pacientes">
+                    Pacientes
+                </MudButton>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth StartIcon="@Icons.Material.Filled.Person" Size="Size.Small" Href="/doctores">
+                    Doctores
+                </MudButton>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth StartIcon="@Icons.Material.Filled.Today" Size="Size.Small" Href="/citas">
+                    Citas
+                </MudButton>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth StartIcon="@Icons.Material.Filled.MedicalServices" Size="Size.Small" Href="/consultas">
+                    Consultas
+                </MudButton>
+            </MudItem>
+        </MudGrid>
+    }
+</MudCard>
+
+@code {
+    private int totalDoctoresActivos;
+    private int totalCitasHoy;
+    private int totalHistoriasClinicas;
+    private int totalCitasPendientes;
+    private int totalConsultasCompletadas;
+    private int pendientes;
+    private int completadas;
+    private bool cargando = true;
+    private string? errorCarga;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarMetricas();
+    }
+
+    private async Task CargarMetricas()
+    {
+        cargando = true;
+        errorCarga = null;
+        StateHasChanged();
+        try
+        {
+            totalDoctoresActivos = await ClinicalService.ContarDoctoresActivosAsync();
+            totalCitasHoy = await ClinicalService.ContarCitasHoyAsync();
+            totalHistoriasClinicas = await ClinicalService.ContarHistoriasClinicasAsync();
+            totalCitasPendientes = await ClinicalService.ContarCitasPendientesAsync();
+            totalConsultasCompletadas = await ClinicalService.ContarConsultasCompletadasAsync();
+
+            var citasHoy = await ClinicalService.ListarConsultasAsync();
+            var hoy = citasHoy.Where(c => c.FechaHora.Date == DateTime.Today).ToList();
+            pendientes = hoy.Count(c => c.Estado == EstadoConsulta.Pendiente || c.Estado == EstadoConsulta.EnCurso);
+            completadas = hoy.Count(c => c.Estado == EstadoConsulta.Completada);
+        }
+        catch (ClinicalException ex)
+        {
+            errorCarga = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"Error al cargar métricas: {ex.Message}";
+            AppLog.Write("ERROR", "Dashboard.CargarMetricas", ex);
+        }
+        finally
+        {
+            cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetPiePath(int value, int total, string color)
+    {
+        if (total == 0 || value == 0) return "";
+        var sweep = (double)value / total * 360;
+        if (sweep >= 360) sweep = 359.9;
+        var startAngle = -90;
+        var endAngle = startAngle + sweep;
+        var startRad = startAngle * Math.PI / 180;
+        var endRad = endAngle * Math.PI / 180;
+        var x1 = 100 + 80 * Math.Cos(startRad);
+        var y1 = 100 + 80 * Math.Sin(startRad);
+        var x2 = 100 + 80 * Math.Cos(endRad);
+        var y2 = 100 + 80 * Math.Sin(endRad);
+        var largeArc = sweep > 180 ? 1 : 0;
+        return $"M 100 100 L {x1} {y1} A 80 80 0 {largeArc} 1 {x2} {y2} Z";
+    }
+}

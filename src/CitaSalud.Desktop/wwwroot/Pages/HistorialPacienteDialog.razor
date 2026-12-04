@@ -1,0 +1,113 @@
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Enums
+@using CitaSalud.Infrastructure.Services
+@inject ClinicalService ClinicalService
+
+<MudPaper Elevation="6" Class="pa-6" Style="max-width: 760px; max-height: 85vh; overflow-y: auto;">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudIcon Icon="@Icons.Material.Filled.MedicalServices" Color="Color.Primary" Size="Size.Large" />
+        <div class="ml-3">
+            <MudText Typo="Typo.h6">Historia clínica del paciente</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@pacienteNombre</MudText>
+        </div>
+    </MudStack>
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="mt-6" />
+    }
+    else if (errorCarga is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+    }
+    else if (consultas.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info" Class="mt-6">
+            Este paciente no tiene consultas registradas.
+        </MudAlert>
+    }
+    else
+    {
+        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="mt-2">
+            <thead>
+                <tr>
+                    <th>Fecha y hora</th>
+                    <th>Doctor</th>
+                    <th>Motivo</th>
+                    <th>Diagnóstico</th>
+                    <th>Estado</th>
+                    <th>Recetas</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in consultas)
+                {
+                    <tr>
+                        <td>@c.FechaHora.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@c.Doctor?.Nombre</td>
+                        <td>@c.Motivo</td>
+                        <td>@(DiagnosticoPendiente(c) ? "Pendiente de registrar" : c.HistoriaClinica?.Diagnostico)</td>
+                        <td><MudChip T="string" Color="@GetEstadoColor(c.Estado)" Size="Size.Small">@(c.Estado?.ToString() ?? "-")</MudChip></td>
+                        <td>@c.Recetas.Count</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    <MudDivider Class="my-4" />
+    <MudStack Row="true" Justify="Justify.FlexEnd">
+        <MudButton Variant="Variant.Text" OnClick="Cerrar">Cerrar</MudButton>
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter] public int PacienteId { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private List<Consulta> consultas = new();
+    private bool cargando = true;
+    private string? errorCarga;
+    private string pacienteNombre = "";
+
+    private static bool DiagnosticoPendiente(Consulta consulta)
+    {
+        var d = consulta.HistoriaClinica?.Diagnostico;
+        return string.IsNullOrWhiteSpace(d) || d == "Diagnóstico pendiente de registrar" || d == "Consulta inicial";
+    }
+
+    private MudBlazor.Color GetEstadoColor(EstadoConsulta? estado)
+    {
+        return estado switch
+        {
+            EstadoConsulta.Pendiente => MudBlazor.Color.Primary,
+            EstadoConsulta.EnCurso => MudBlazor.Color.Secondary,
+            EstadoConsulta.Completada => MudBlazor.Color.Success,
+            EstadoConsulta.Cancelada => MudBlazor.Color.Error,
+            _ => MudBlazor.Color.Primary
+        };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        cargando = true;
+        try
+        {
+            consultas = await ClinicalService.ListarConsultasAsync();
+            consultas = consultas.Where(c => c.PacienteId == PacienteId).OrderByDescending(c => c.FechaHora).ToList();
+            if (consultas.Count > 0)
+                pacienteNombre = consultas.First().Paciente?.Nombre ?? $"Paciente {PacienteId}";
+        }
+        catch (Exception ex)
+        {
+            errorCarga = ex.Message;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private Task Cerrar() => OnCerrar.InvokeAsync();
+}

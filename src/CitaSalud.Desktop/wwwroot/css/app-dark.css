@@ -1,0 +1,22 @@
+/* Dark mode variables */
+:root {
+    --mud-paper-background: #1e293b;
+    --mud-body-background: #1e293b;
+    --mud-appbar-background: #1B3A5C;
+    --mud-drawer-container-background: #2d3748;
+    --mud-text-primary: #f1f5f9;
+    --mud-text-secondary: #a0aec0;
+}
+
+/* Override MudBlazor dark vars */
+.mud-dark {
+    --mud-gray-50: #1e293b;
+    --mud-gray-100: #2d3748;
+    --mud-gray-200: #4a5568;
+    --mud-gray-300: #6b7280;
+    --mud-gray-500: #a0aec0;
+    --mud-gray-600: #cbd5e0;
+    --mud-gray-700: #e2e8f0;
+    --mud-gray-800: #f1f5f9;
+    --mud-gray-900: #f8fafc;
+}

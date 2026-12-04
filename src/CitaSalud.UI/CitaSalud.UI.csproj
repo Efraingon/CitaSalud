@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>CitaSalud.UI</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CitaSalud.Domain\CitaSalud.Domain.csproj" />
+    <ProjectReference Include="..\CitaSalud.Infrastructure\CitaSalud.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- v8.15 LTS line: API estable sobre .NET 9. MudBlazor 9 introduce breaking changes
+         que no son necesarios para este entregable. -->
+    <PackageReference Include="MudBlazor" Version="9.12.0" />
+  </ItemGroup>
+</Project>

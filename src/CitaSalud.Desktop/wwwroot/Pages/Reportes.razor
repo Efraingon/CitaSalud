@@ -1,0 +1,383 @@
+@page "/reportes"
+@namespace CitaSalud.Desktop.Pages
+@attribute [Authorize]
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Enums
+@using CitaSalud.Domain.Services
+@using CitaSalud.Infrastructure.Services
+@using Microsoft.AspNetCore.Components.Routing
+@inject ClinicalService ClinicalService
+@inject IJSRuntime JSRuntime
+
+<MudCard Elevation="4" Class="pa-6 clinical-page">
+    <MudStack Row="true" Spacing="2" Class="mb-2 clinical-page-header" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h5">Reportes</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="ImprimirAsync">
+            Imprimir reporte
+        </MudButton>
+    </MudStack>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+        Clientes, doctores, citas, consultas e historias clínicas por rango de fechas
+    </MudText>
+
+    <div class="reporte-controles no-print">
+        <div class="filtro-fechas__campo" style="min-width: 240px;">
+            <label class="native-field-label" for="reporte-tipo">Tipo de reporte</label>
+            <select id="reporte-tipo" class="native-select" style="min-height: 40px; margin: 0;" @bind="reporteSeleccionado">
+                <option value="pacientes">Clientes (pacientes) por fechas</option>
+                <option value="doctores">Atenciones por doctor</option>
+                <option value="citas">Citas por fechas</option>
+                <option value="consultas">Consultas por fechas</option>
+                <option value="historias">Historias clínicas por fechas</option>
+            </select>
+        </div>
+        <FiltroFechas MesPorDefecto="true" OnAplicar="AplicarFiltroFechas" />
+        <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh"
+                   OnClick="GenerarAsync" Disabled="@cargando">
+            Generar
+        </MudButton>
+    </div>
+
+    <MudDivider Class="my-4" />
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="mt-6" />
+    }
+    else if (errorCarga is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+    }
+    else
+    {
+        <div class="reporte-encabezado">
+            <h1>CitaSalud</h1>
+            <p class="reporte-encabezado__titulo">@TituloReporte</p>
+            <p class="reporte-encabezado__periodo">Periodo: @TextoPeriodo · Generado: @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</p>
+        </div>
+
+        @if (!HayDatos)
+        {
+            <MudAlert Severity="Severity.Info" Class="mt-4">
+                No hay registros para el periodo seleccionado (@TextoPeriodo).
+            </MudAlert>
+        }
+        else
+        {
+            @switch (reporteSeleccionado)
+            {
+                case "pacientes":
+                    <MudStack Row="true" Spacing="1" Class="mb-2 flex-wrap">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary">@TotalRegistros clientes</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Info">@filasPacientes.Sum(f => f.Consultas) consultas</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary">@filasPacientes.Sum(f => f.Recetas) recetas</MudChip>
+                    </MudStack>
+                    <div class="clinical-table-scroll">
+                        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="reporte-tabla">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Cliente (paciente)</th>
+                                    <th>Documento</th>
+                                    <th>Teléfono</th>
+                                    <th>Consultas</th>
+                                    <th>Recetas</th>
+                                    <th>Última visita</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var f in filasPacientes)
+                                {
+                                    <tr>
+                                        <td>@f.PacienteId</td>
+                                        <td>@f.Nombre</td>
+                                        <td>@(string.IsNullOrWhiteSpace(f.Documento) ? "—" : f.Documento)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(f.Telefono) ? "—" : f.Telefono)</td>
+                                        <td>@f.Consultas</td>
+                                        <td>@f.Recetas</td>
+                                        <td>@(f.UltimaVisita?.ToString("dd/MM/yyyy HH:mm") ?? "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+                    break;
+
+                case "doctores":
+                    <MudStack Row="true" Spacing="1" Class="mb-2 flex-wrap">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary">@TotalRegistros doctores</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Info">@filasDoctores.Sum(f => f.Consultas) consultas</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary">@filasDoctores.Sum(f => f.Recetas) recetas</MudChip>
+                    </MudStack>
+                    <div class="clinical-table-scroll">
+                        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="reporte-tabla">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Doctor</th>
+                                    <th>Especialidades</th>
+                                    <th>Consultas</th>
+                                    <th>Completadas</th>
+                                    <th>Canceladas</th>
+                                    <th>Pacientes atendidos</th>
+                                    <th>Recetas</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var f in filasDoctores)
+                                {
+                                    <tr>
+                                        <td>@f.DoctorId</td>
+                                        <td>@f.Nombre</td>
+                                        <td>@f.Especialidades</td>
+                                        <td>@f.Consultas</td>
+                                        <td>@f.Completadas</td>
+                                        <td>@f.Canceladas</td>
+                                        <td>@f.PacientesAtendidos</td>
+                                        <td>@f.Recetas</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+                    break;
+
+                case "citas":
+                    <MudStack Row="true" Spacing="1" Class="mb-2 flex-wrap">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary">@TotalRegistros citas</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success">@consultasReporte.Count(c => c.Estado == EstadoConsulta.Completada) completadas</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning">@consultasReporte.Count(c => c.Estado == EstadoConsulta.Pendiente || c.Estado == EstadoConsulta.EnCurso) pendientes</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error">@consultasReporte.Count(c => c.Estado == EstadoConsulta.Cancelada) canceladas</MudChip>
+                    </MudStack>
+                    <div class="clinical-table-scroll">
+                        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="reporte-tabla">
+                            <thead>
+                                <tr>
+                                    <th>Fecha y hora</th>
+                                    <th>Paciente</th>
+                                    <th>Doctor</th>
+                                    <th>Motivo</th>
+                                    <th>Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in consultasReporte)
+                                {
+                                    <tr>
+                                        <td>@c.FechaHora.ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td>@c.Paciente?.Nombre</td>
+                                        <td>@c.Doctor?.Nombre</td>
+                                        <td>@c.Motivo</td>
+                                        <td>@(c.Estado?.ToString() ?? "-")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+                    break;
+
+                case "consultas":
+                    <MudStack Row="true" Spacing="1" Class="mb-2 flex-wrap">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary">@TotalRegistros consultas</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary">@consultasReporte.Sum(c => c.Recetas.Count) recetas emitidas</MudChip>
+                    </MudStack>
+                    <div class="clinical-table-scroll">
+                        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="reporte-tabla">
+                            <thead>
+                                <tr>
+                                    <th>Fecha y hora</th>
+                                    <th>Paciente</th>
+                                    <th>Doctor</th>
+                                    <th>Diagnóstico</th>
+                                    <th>Estado</th>
+                                    <th>Recetas</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in consultasReporte)
+                                {
+                                    <tr>
+                                        <td>@c.FechaHora.ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td>@c.Paciente?.Nombre</td>
+                                        <td>@c.Doctor?.Nombre</td>
+                                        <td>@(DiagnosticoPendiente(c) ? "Pendiente de registrar" : c.HistoriaClinica?.Diagnostico)</td>
+                                        <td>@(c.Estado?.ToString() ?? "-")</td>
+                                        <td>@c.Recetas.Count</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+                    break;
+
+                case "historias":
+                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="mb-2">@TotalRegistros historias clínicas</MudChip>
+                    <div class="clinical-table-scroll">
+                        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="reporte-tabla">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Paciente</th>
+                                    <th>Doctor</th>
+                                    <th>Diagnóstico</th>
+                                    <th>CIE-10</th>
+                                    <th>Tratamiento</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var h in historiasReporte)
+                                {
+                                    <tr>
+                                        <td>@h.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td>@h.Consulta?.Paciente?.Nombre</td>
+                                        <td>@h.Consulta?.Doctor?.Nombre</td>
+                                        <td>@h.Diagnostico</td>
+                                        <td>@(string.IsNullOrWhiteSpace(h.CodigoDiagnostico) ? "—" : h.CodigoDiagnostico)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(h.Tratamiento) ? "—" : h.Tratamiento)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+                    break;
+            }
+        }
+    }
+</MudCard>
+
+@code {
+    private string reporteSeleccionado = "pacientes";
+    private bool cargando = true;
+    private string? errorCarga;
+
+    private DateTime? filtroDesde;
+    private DateTime? filtroHasta;
+
+    private List<FilaReportePacientes> filasPacientes = new();
+    private List<FilaReporteDoctores> filasDoctores = new();
+    private List<Consulta> consultasReporte = new();
+    private List<HistoriaClinica> historiasReporte = new();
+
+    private int TotalRegistros => reporteSeleccionado switch
+    {
+        "pacientes" => filasPacientes.Count,
+        "doctores" => filasDoctores.Count,
+        "citas" or "consultas" => consultasReporte.Count,
+        "historias" => historiasReporte.Count,
+        _ => 0
+    };
+
+    private bool HayDatos => TotalRegistros > 0;
+
+    private string TituloReporte => reporteSeleccionado switch
+    {
+        "pacientes" => "Reporte de clientes (pacientes)",
+        "doctores" => "Reporte de atenciones por doctor",
+        "citas" => "Reporte de citas",
+        "consultas" => "Reporte de consultas",
+        "historias" => "Reporte de historias clínicas",
+        _ => "Reporte"
+    };
+
+    private string TextoPeriodo
+    {
+        get
+        {
+            if (!filtroDesde.HasValue && !filtroHasta.HasValue)
+                return "todo el histórico";
+
+            var desde = filtroDesde ?? DateTime.Today.AddYears(-10);
+            var hasta = filtroHasta ?? DateTime.Today;
+
+            return desde.Date == hasta.Date
+                ? desde.ToString("dd/MM/yyyy")
+                : $"{desde:dd/MM/yyyy} – {hasta:dd/MM/yyyy}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Al entrar, el reporte cubre el mes en curso.
+            filtroDesde = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            filtroHasta = DateTime.Today;
+            await GenerarAsync();
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task AplicarFiltroFechas((DateTime? Desde, DateTime? Hasta) rango)
+    {
+        filtroDesde = rango.Desde;
+        filtroHasta = rango.Hasta;
+        await GenerarAsync();
+    }
+
+    private async Task GenerarAsync()
+    {
+        cargando = true;
+        errorCarga = null;
+
+        try
+        {
+            var desde = filtroDesde ?? DateTime.Today.AddYears(-10);
+            var hasta = filtroHasta ?? DateTime.Today;
+
+            switch (reporteSeleccionado)
+            {
+                case "pacientes":
+                    filasPacientes = await ClinicalService.ReportePacientesAsync(desde, hasta);
+                    break;
+
+                case "doctores":
+                    filasDoctores = await ClinicalService.ReporteDoctoresAsync(desde, hasta);
+                    break;
+
+                case "citas":
+                case "consultas":
+                    consultasReporte = await ClinicalService.ListarConsultasEntreFechasAsync(desde, hasta);
+                    break;
+
+                case "historias":
+                    historiasReporte = await ClinicalService.ListarHistoriasEntreFechasAsync(desde, hasta);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"No se pudo generar el reporte: {ex.Message}";
+            AppLog.Write("ERROR", "Reportes.GenerarAsync", ex);
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("window.print");
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"No se pudo abrir la vista de impresión: {ex.Message}";
+            AppLog.Write("ERROR", "Reportes.ImprimirAsync", ex);
+        }
+    }
+
+    private static bool DiagnosticoPendiente(Consulta consulta)
+    {
+        var diagnostico = consulta.HistoriaClinica?.Diagnostico;
+        return string.IsNullOrWhiteSpace(diagnostico) ||
+               diagnostico == "Diagnóstico pendiente de registrar" ||
+               diagnostico == "Consulta inicial";
+    }
+}

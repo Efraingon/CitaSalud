@@ -1,0 +1,480 @@
+@page "/doctores"
+@namespace CitaSalud.Desktop.Pages
+@attribute [Authorize(Roles = "Administrador")]
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Services
+@using CitaSalud.Infrastructure.Services
+@using System.Text.RegularExpressions
+@inject ClinicalService ClinicalService
+
+<MudCard Elevation="4" Class="pa-6">
+    <MudStack Row="true" Spacing="2" Class="mb-4" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h5">Gestión de Doctores</MudText>
+        <MudSpacer />
+        @if (!mostrarFormulario)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="AbrirNuevoDoctor">
+                Nuevo Doctor
+            </MudButton>
+        }
+        @if (modoEdicion)
+        {
+            <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Close" OnClick="CancelarEdicion">Cancelar</MudButton>
+        }
+    </MudStack>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">Listado de médicos y detalle de sus especialidades</MudText>
+    <MudDivider Class="my-4" />
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="mt-8" />
+    }
+    else if (errorCarga is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+    }
+    else
+    {
+        @if (mostrarFormulario)
+        {
+            <MudPaper Elevation="2" Class="pa-4 mt-4" Style="border-radius: 12px;">
+                <MudText Typo="Typo.h6" Class="mb-4">
+                    @(modoEdicion ? $"Editar Doctor #{doctorEdicion.Id}" : "Registrar Nuevo Doctor")
+                </MudText>
+
+                <MudGrid Spacing="4">
+                    <MudItem xs="12" md="6">
+                        <MudTextField Label="Nombre completo" @bind-Value="doctorEdicion.Nombre" FullWidth Required MaxLength="150" />
+
+                        <MudText Typo="Typo.subtitle2" Class="mt-3">Especialidades</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+                            Seleccione una o más especialidades que atiende el doctor.
+                        </MudText>
+
+                        <div class="especialidades-selector" role="group" aria-label="Especialidades del doctor">
+                            @foreach (var e in especialidades)
+                            {
+                                <MudCheckBox T="bool"
+                                             Value="@especialidadesSeleccionadasIds.Contains(e.Id)"
+                                             ValueChanged="@((bool valor) => CambiarEspecialidad(e.Id, valor))"
+                                             Color="Color.Primary"
+                                             Label="@e.Nombre" />
+                            }
+                        </div>
+
+                        @if (errorEspecialidades is not null)
+                        {
+                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-2">
+                                @errorEspecialidades
+                            </MudAlert>
+                        }
+
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   Size="Size.Small" Class="mt-2 mb-2"
+                                   OnClick="AbrirDialogoEspecialidad">
+                            Nueva Especialidad
+                        </MudButton>
+
+                        <MudTextField Label="Licencia médica" @bind-Value="doctorEdicion.LicenciaMedica" FullWidth Required MaxLength="50" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField Label="Teléfono" @bind-Value="doctorEdicion.Telefono" FullWidth MaxLength="20" />
+                        <MudTextField Label="Correo electrónico" @bind-Value="doctorEdicion.Correo" FullWidth MaxLength="100"
+                                      HelperText="ejemplo@correo.com" />
+                        <MudCheckBox T="bool" Label="Activo" @bind-Value="doctorEdicion.Estado" Class="mt-2" />
+                    </MudItem>
+                </MudGrid>
+
+                @if (errorGuardar is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Class="mt-4">@errorGuardar</MudAlert>
+                }
+
+                <MudDivider Class="my-4" />
+                <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Text" OnClick="CancelarEdicion">Cancelar</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarDoctorAsync">
+                        @(modoEdicion ? "Actualizar" : "Crear")
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        @if (mostrarDialogoEspecialidad)
+        {
+            <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 999;"></div>
+            <MudPaper Elevation="6" Class="pa-6" Style="max-width: 400px; margin: 0 auto; position: fixed; top: 20%; left: 50%; transform: translateX(-50%); z-index: 1000;">
+                <MudText Typo="Typo.h6" Class="mb-4">Nueva Especialidad</MudText>
+                <MudTextField Label="Nombre de la especialidad" @bind-Value="nuevaEspecialidadNombre" FullWidth Required MaxLength="150" />
+                <MudDivider Class="my-4" />
+                <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Text" OnClick="CerrarDialogoEspecialidad">Cancelar</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarEspecialidadDialogo">Guardar</MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        @if (mostrarDetalleEspecialidades && doctorDetalle is not null)
+        {
+            <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 999;"></div>
+            <MudPaper Elevation="6" Class="pa-6" Style="max-width: 520px; margin: 0 auto; position: fixed; top: 15%; left: 50%; transform: translateX(-50%); z-index: 1000;">
+                <MudText Typo="Typo.h6" Class="mb-2">Especialidades de @doctorDetalle.Nombre</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+                    Licencia médica: @doctorDetalle.LicenciaMedica
+                </MudText>
+                <MudDivider Class="my-3" />
+                @if (doctorDetalle.GetEspecialidades().Count == 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">Este doctor no tiene especialidades asignadas.</MudAlert>
+                }
+                else
+                {
+                    <MudStack Row="false" Spacing="2">
+                        @foreach (var especialidad in doctorDetalle.GetEspecialidades())
+                        {
+                            <div class="especialidad-detail-row">
+                                <MudIcon Icon="@Icons.Material.Filled.LocalHospital" Color="Color.Primary" Size="Size.Small" />
+                                <MudText Typo="Typo.body2">@especialidad.Nombre</MudText>
+                                <MudSpacer />
+                                <MudChip T="string" Size="Size.Small" Color="@(especialidad.Activo ? Color.Success : Color.Default)">
+                                    @(especialidad.Activo ? "Activa" : "Inactiva")
+                                </MudChip>
+                            </div>
+                        }
+                    </MudStack>
+                }
+                <MudDivider Class="my-4" />
+                <MudStack Row="true" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CerrarDetalleEspecialidades">Cerrar</MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="mt-4">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Nombre</th>
+                    <th>Especialidades</th>
+                    <th>Licencia</th>
+                    <th>Teléfono</th>
+                    <th>Correo</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in doctores)
+                {
+                    <tr>
+                        <td>@d.Id</td>
+                        <td>@d.Nombre</td>
+                        <td>
+                            <div class="especialidades-chips">
+                                @foreach (var especialidad in d.GetEspecialidades())
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="@(especialidad.Activo ? Color.Primary : Color.Default)">
+                                        @especialidad.Nombre
+                                    </MudChip>
+                                }
+                            </div>
+                        </td>
+                        <td>@d.LicenciaMedica</td>
+                        <td>@d.Telefono</td>
+                        <td>@d.Correo</td>
+                        <td>
+                            <MudChip T="string" Color="@(d.Estado ? Color.Success : Color.Default)" Size="Size.Small">
+                                @(d.Estado ? "Activo" : "Inactivo")
+                            </MudChip>
+                        </td>
+                        <td>
+                            <MudStack Row="true" Spacing="1">
+                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="@(() => EditarDoctor(d))">Editar</MudButton>
+                                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.LocalHospital" OnClick="@(() => AbrirDetalleEspecialidades(d))">Detalle</MudButton>
+                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => EliminarDoctor(d.Id))">Eliminar</MudButton>
+                            </MudStack>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+</MudCard>
+
+@code {
+    private List<Doctor> doctores = new();
+    private List<Especialidad> especialidades = new();
+    private bool cargando = true;
+    private string? errorCarga;
+    private string? errorGuardar;
+    private string? errorEspecialidades;
+
+    private string nuevaEspecialidadNombre = "";
+    private HashSet<int> especialidadesSeleccionadasIds = new();
+
+    private bool mostrarFormulario = false;
+    private bool modoEdicion = false;
+    private Doctor doctorEdicion = new();
+    private bool mostrarDialogoEspecialidad = false;
+
+    private bool mostrarDetalleEspecialidades = false;
+    private Doctor? doctorDetalle;
+
+    protected override async Task OnInitializedAsync()
+    {
+        cargando = true;
+        StateHasChanged();
+        try
+        {
+            await CargarAsync();
+            await CargarEspecialidadesAsync();
+        }
+        finally
+        {
+            cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task CargarAsync()
+    {
+        errorCarga = null;
+        try
+        {
+            doctores = await ClinicalService.ListarDoctoresAsync();
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"Error al cargar doctores: {ex.Message}";
+        }
+    }
+
+    private async Task CargarEspecialidadesAsync()
+    {
+        errorEspecialidades = null;
+        try
+        {
+            especialidades = await ClinicalService.ListarEspecialidadesAsync(true);
+
+            if (especialidades.Count == 0)
+            {
+                var sembradas = await ClinicalService.SembrarCatalogosPorDefectoAsync();
+                if (sembradas > 0)
+                    especialidades = await ClinicalService.ListarEspecialidadesAsync(true);
+            }
+
+            if (especialidades.Count == 0)
+            {
+                errorEspecialidades = "No hay especialidades disponibles. Use el botón «Nueva Especialidad» para crear una.";
+            }
+        }
+        catch (Exception ex)
+        {
+            especialidades = new List<Especialidad>();
+            errorEspecialidades = $"No se pudo cargar el catálogo de especialidades: {ex.Message}";
+        }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task AbrirNuevoDoctor()
+    {
+        modoEdicion = false;
+        doctorEdicion = new Doctor { Estado = true };
+        especialidadesSeleccionadasIds = new HashSet<int>();
+        nuevaEspecialidadNombre = "";
+        errorGuardar = null;
+
+        await CargarEspecialidadesAsync();
+        mostrarFormulario = true;
+        StateHasChanged();
+    }
+
+    private async Task EditarDoctor(Doctor d)
+    {
+        modoEdicion = true;
+        doctorEdicion = new Doctor
+        {
+            Id = d.Id,
+            Nombre = d.Nombre,
+            LicenciaMedica = d.LicenciaMedica,
+            Telefono = d.Telefono,
+            Correo = d.Correo,
+            Estado = d.Estado,
+            DoctorEspecialidades = new List<DoctorEspecialidad>()
+        };
+
+        nuevaEspecialidadNombre = "";
+        await CargarEspecialidadesAsync();
+        especialidadesSeleccionadasIds = d.DoctorEspecialidades
+            .Select(de => de.EspecialidadId)
+            .ToHashSet();
+
+        errorGuardar = null;
+        mostrarFormulario = true;
+        StateHasChanged();
+    }
+
+    private void CancelarEdicion()
+    {
+        mostrarFormulario = false;
+        modoEdicion = false;
+        doctorEdicion = new();
+        especialidadesSeleccionadasIds = new HashSet<int>();
+        nuevaEspecialidadNombre = "";
+        errorGuardar = null;
+    }
+
+    private void CambiarEspecialidad(int especialidadId, bool seleccionada)
+    {
+        if (seleccionada)
+            especialidadesSeleccionadasIds.Add(especialidadId);
+        else
+            especialidadesSeleccionadasIds.Remove(especialidadId);
+    }
+
+    private void AbrirDialogoEspecialidad()
+    {
+        nuevaEspecialidadNombre = "";
+        mostrarDialogoEspecialidad = true;
+    }
+
+    private void CerrarDialogoEspecialidad()
+    {
+        mostrarDialogoEspecialidad = false;
+        nuevaEspecialidadNombre = "";
+    }
+
+    private async Task GuardarEspecialidadDialogo()
+    {
+        if (string.IsNullOrWhiteSpace(nuevaEspecialidadNombre))
+        {
+            errorGuardar = "Ingrese el nombre de la especialidad.";
+            return;
+        }
+
+        try
+        {
+            var existente = especialidades.FirstOrDefault(e =>
+                e.Nombre.Equals(nuevaEspecialidadNombre.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (existente != null)
+            {
+                especialidadesSeleccionadasIds.Add(existente.Id);
+                mostrarDialogoEspecialidad = false;
+                nuevaEspecialidadNombre = "";
+                StateHasChanged();
+                return;
+            }
+
+            var creada = await ClinicalService.CrearEspecialidadAsync(new Especialidad
+            {
+                Nombre = nuevaEspecialidadNombre.Trim(),
+                Activo = true
+            });
+
+            especialidades.Add(creada);
+            especialidades = especialidades.OrderBy(e => e.Nombre).ToList();
+            especialidadesSeleccionadasIds.Add(creada.Id);
+            errorEspecialidades = null;
+            mostrarDialogoEspecialidad = false;
+            nuevaEspecialidadNombre = "";
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorGuardar = ex.Message;
+        }
+    }
+
+    private async Task GuardarDoctorAsync()
+    {
+        errorGuardar = null;
+
+        if (string.IsNullOrWhiteSpace(doctorEdicion.Nombre))
+        {
+            errorGuardar = "El nombre es obligatorio.";
+            return;
+        }
+
+        if (especialidadesSeleccionadasIds.Count == 0)
+        {
+            errorGuardar = "Debe seleccionar al menos una especialidad.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(doctorEdicion.LicenciaMedica))
+        {
+            errorGuardar = "La licencia médica es obligatoria.";
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(doctorEdicion.Correo))
+        {
+            var correoLimpio = doctorEdicion.Correo.Trim();
+            var correoRegex = new Regex(@"^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$");
+            if (!correoRegex.IsMatch(correoLimpio))
+            {
+                errorGuardar = "Correo inválido. Debe tener @ y dominio (ej: ejemplo@correo.com)";
+                return;
+            }
+        }
+
+        try
+        {
+            var especialidadIds = especialidadesSeleccionadasIds.ToList();
+            if (modoEdicion)
+                await ClinicalService.ActualizarDoctorAsync(doctorEdicion, especialidadIds);
+            else
+                await ClinicalService.CrearDoctorAsync(doctorEdicion, especialidadIds);
+
+            mostrarFormulario = false;
+            modoEdicion = false;
+            doctorEdicion = new();
+            especialidadesSeleccionadasIds = new HashSet<int>();
+            nuevaEspecialidadNombre = "";
+            await CargarAsync();
+            await CargarEspecialidadesAsync();
+            StateHasChanged();
+        }
+        catch (ClinicalException ex)
+        {
+            errorGuardar = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorGuardar = ex.InnerException != null ? $"{ex.Message} -> {ex.InnerException.Message}" : ex.Message;
+        }
+    }
+
+    private void AbrirDetalleEspecialidades(Doctor doctor)
+    {
+        doctorDetalle = doctor;
+        mostrarDetalleEspecialidades = true;
+    }
+
+    private void CerrarDetalleEspecialidades()
+    {
+        mostrarDetalleEspecialidades = false;
+        doctorDetalle = null;
+    }
+
+    private async Task EliminarDoctor(int id)
+    {
+        try
+        {
+            var eliminado = await ClinicalService.EliminarDoctorAsync(id);
+            if (eliminado)
+                await CargarAsync();
+            else
+                errorCarga = "No se encontró el doctor para eliminar.";
+        }
+        catch (ClinicalException ex)
+        {
+            errorCarga = ex.Message;
+        }
+    }
+}

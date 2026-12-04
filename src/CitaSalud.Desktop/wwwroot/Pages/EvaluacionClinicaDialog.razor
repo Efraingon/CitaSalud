@@ -1,0 +1,155 @@
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Exceptions
+@using CitaSalud.Domain.Services
+@using CitaSalud.Infrastructure.Services
+@inject ClinicalService ClinicalService
+
+<MudPaper Elevation="6" Class="pa-6">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudIcon Icon="@Icons.Material.Filled.MedicalServices" Color="Color.Primary" Size="Size.Large" />
+        <div class="ml-3">
+            <MudText Typo="Typo.h6">Evaluación clínica</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Consulta #@ConsultaId · @(consulta?.Paciente?.Nombre)
+            </MudText>
+        </div>
+    </MudStack>
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="my-6" />
+    }
+    else
+    {
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="6">
+                <MudTextField Label="Diagnóstico clínico" @bind-Value="diagnostico" FullWidth Required
+                              Lines="3" MaxLength="200" HelperText="Diagnóstico que se imprimirá para el paciente." />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField Label="Código CIE-10" @bind-Value="codigoDiagnostico" FullWidth MaxLength="10"
+                              HelperText="Entre 3 y 10 caracteres. Ejemplo: I10, J06, Z00.0. Déjelo vacío si no lo conoce." />
+                <MudTextField Label="Tratamiento" @bind-Value="tratamiento" FullWidth Lines="3" MaxLength="500" Class="mt-2" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField Label="Notas médicas internas" @bind-Value="notasMedicas" FullWidth Lines="3"
+                              HelperText="Estas notas no se incluyen en la copia para el paciente." />
+            </MudItem>
+        </MudGrid>
+
+        @if (!string.IsNullOrWhiteSpace(errorMensaje))
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@errorMensaje</MudAlert>
+        }
+
+        <MudDivider Class="my-4" />
+        <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+            <MudButton Variant="Variant.Text" OnClick="Cancelar" Disabled="@guardando">Cancelar</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarAsync" Disabled="@guardando">
+                @if (guardando)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                    <span>Guardando...</span>
+                }
+                else
+                {
+                    <span>Guardar diagnóstico</span>
+                }
+            </MudButton>
+        </MudStack>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public int ConsultaId { get; set; }
+    [Parameter] public EventCallback OnGuardada { get; set; }
+    [Parameter] public EventCallback OnCancelar { get; set; }
+
+    private Consulta? consulta;
+    private bool cargando = true;
+    private bool guardando;
+    private string? errorMensaje;
+
+    private string diagnostico = "";
+    private string codigoDiagnostico = "";
+    private string tratamiento = "";
+    private string notasMedicas = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            consulta = await ClinicalService.ObtenerConsultaAsync(ConsultaId);
+            if (consulta is null)
+            {
+                errorMensaje = "No se encontró la consulta.";
+                return;
+            }
+
+            var historia = consulta.HistoriaClinica;
+            if (historia is not null)
+            {
+                var diagnosticoPendiente = historia.Diagnostico == "Diagnóstico pendiente de registrar" ||
+                                         historia.Diagnostico == "Consulta inicial";
+                diagnostico = diagnosticoPendiente ? "" : historia.Diagnostico ?? "";
+                codigoDiagnostico = historia.CodigoDiagnostico ?? "";
+                tratamiento = historia.Tratamiento == "Sin tratamiento registrado" ? "" : historia.Tratamiento ?? "";
+                notasMedicas = historia.NotasMedicas ?? "";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMensaje = $"No se pudo cargar la consulta: {ex.Message}";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(diagnostico))
+        {
+            errorMensaje = "El diagnóstico clínico es obligatorio.";
+            return;
+        }
+
+        var codigoLimpio = codigoDiagnostico?.Trim() ?? "";
+        if (codigoLimpio.Length > 0 && (codigoLimpio.Length < 3 || codigoLimpio.Length > 10))
+        {
+            errorMensaje = "El código CIE-10 debe tener entre 3 y 10 caracteres (ejemplo: I10, J06, Z00.0), o dejarse vacío.";
+            return;
+        }
+
+        guardando = true;
+        errorMensaje = null;
+        try
+        {
+            await ClinicalService.RegistrarHistoriaClinicaAsync(
+                ConsultaId,
+                diagnostico.Trim(),
+                tratamiento.Trim(),
+                notasMedicas.Trim(),
+                codigoLimpio);
+
+            await OnGuardada.InvokeAsync();
+        }
+        catch (ClinicalException ex)
+        {
+            errorMensaje = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorMensaje = $"No se pudo guardar la evaluación: {ex.Message}";
+            AppLog.Write("ERROR", "EvaluacionClinicaDialog.GuardarAsync", ex);
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private Task Cancelar() => OnCancelar.InvokeAsync();
+}

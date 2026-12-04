@@ -1,0 +1,17 @@
+<Window x:Class="CitaSalud.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:CitaSalud.Desktop"
+        mc:Ignorable="d"
+        Title="CitaSalud - Gestión Médica" Height="750" Width="1200"
+        WindowState="Maximized"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterScreen"
+        Background="#1B3A5C">
+    <!-- La cabecera y sus controles se renderizan una sola vez en MainLayout.
+         El header WPF anterior duplicaba el nombre de la aplicación y lo
+         mostraba justo encima de la barra Blazor, comprimiendo el perfil. -->
+    <local:BlazorHost x:Name="BlazorHost" x:FieldModifier="public"/>
+</Window>

@@ -1,0 +1,534 @@
+@page "/pacientes"
+@namespace CitaSalud.Desktop.Pages
+@attribute [Authorize]
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Infrastructure.Services
+@using System.Globalization
+@using System.Text.RegularExpressions
+@inject ClinicalService ClinicalService
+@inject NavigationManager NavigationManager
+
+<MudCard Elevation="4" Class="pa-6">
+    <MudStack Row="true" Spacing="2" Class="mb-4" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h5">Gestión de Pacientes</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="AbrirNuevoPaciente">
+            @(modoEdicion ? "Guardar Cambios" : "Nuevo Paciente")
+        </MudButton>
+        @if (modoEdicion)
+        {
+            <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Close" OnClick="CancelarEdicion">Cancelar</MudButton>
+        }
+    </MudStack>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">Listado de pacientes registrados</MudText>
+    <MudDivider Class="my-4" />
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="mt-8" />
+    }
+    else if (errorCarga is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+    }
+    else
+    {
+        @if (mostrarFormulario)
+        {
+            <MudPaper Elevation="2" Class="pa-4 mt-4" Style="border-radius: 12px;">
+                <MudText Typo="Typo.h6" Class="mb-4">
+                    @(modoEdicion ? $"Editar Paciente #{pacienteEdicion.Id}" : "Registrar Nuevo Paciente")
+                </MudText>
+
+                <MudGrid Spacing="4">
+                    <MudItem xs="12" md="6">
+                        <MudTextField Label="Nombre completo" @bind-Value="pacienteEdicion.Nombre" FullWidth Required />
+                        <MudTextField Label="RIF" @bind-Value="RifText" Immediate="true" FullWidth Required
+                                      HelperText="Máscara: V-12345678 (solo V, E o J + hasta 9 dígitos)" />
+                        <MudTextField Label="Teléfono" @bind-Value="pacienteEdicion.Telefono" FullWidth />
+                        <MudTextField Label="Correo electrónico" @bind-Value="pacienteEdicion.Correo" FullWidth
+                                      HelperText="ejemplo@correo.com" />
+                        <MudTextField Label="Dirección" @bind-Value="pacienteEdicion.Direccion" FullWidth />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField Label="Fecha de nacimiento" @bind-Value="pacienteFechaNacimientoString" FullWidth InputType="InputType.Date" Required />
+                        <MudRadioGroup T="string" Value="@pacienteEdicion.Sexo" ValueChanged="OnSexoChanged">
+                            <MudRadio T="string" Value="@("M")" Color="Color.Primary">Hombre</MudRadio>
+                            <MudRadio T="string" Value="@("F")" Color="Color.Primary">Mujer</MudRadio>
+                            <MudRadio T="string" Value="@("O")" Color="Color.Primary">Otros</MudRadio>
+                        </MudRadioGroup>
+                        <MudTextField Label="Tipo de sangre" @bind-Value="pacienteEdicion.TipoSangre" FullWidth
+                                      HelperText="Ej: O+, A-, B+, AB- (opcional)" />
+                        <MudTextField Label="Alergias" @bind-Value="pacienteEdicion.Alergias" FullWidth />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <!-- Combo NATIVO: no depende del interop JS de MudBlazor,
+                             por lo que en WebView2 siempre muestra las opciones. -->
+                        <label class="native-field-label" for="aseguradora-select">Aseguradora</label>
+                        <select id="aseguradora-select" class="native-select" @bind="aseguradoraSeleccionadaId">
+                            <option value="0">— Seleccione una aseguradora —</option>
+                            @foreach (var a in aseguradoras)
+                            {
+                                <option value="@a.Id">@a.Nombre</option>
+                            }
+                        </select>
+
+                        @if (errorAseguradoras is not null)
+                        {
+                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-2">
+                                @errorAseguradoras
+                            </MudAlert>
+                        }
+
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   Size="Size.Small" Class="mt-2 mb-2"
+                                   OnClick="CrearAseguradoraDialogo">
+                            Nueva Aseguradora
+                        </MudButton>
+
+                        <MudTextField Label="Número de póliza" @bind-Value="pacienteEdicion.NumeroPoliza" FullWidth />
+                        <MudCheckBox T="bool" Label="Activo" @bind-Value="pacienteEdicion.Activo" Class="mt-2" />
+                    </MudItem>
+                </MudGrid>
+
+                @if (errorGuardar is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Class="mt-4">@errorGuardar</MudAlert>
+                }
+
+                <MudDivider Class="my-4" />
+                <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Text" OnClick="CancelarEdicion">Cancelar</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarPacienteAsync">
+                        @(modoEdicion ? "Actualizar" : "Crear")
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        <!-- Diálogo para crear aseguradora -->
+        @if (mostrarDialogoAseguradora)
+        {
+            <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 999;"></div>
+            <MudPaper Elevation="6" Class="pa-6" Style="max-width: 400px; margin: 0 auto; position: fixed; top: 20%; left: 50%; transform: translateX(-50%); z-index: 1000;">
+                <MudText Typo="Typo.h6" Class="mb-4">Nueva Aseguradora</MudText>
+                <MudTextField Label="Nombre de la aseguradora" @bind-Value="dialogoAseguradoraNombre" FullWidth Required />
+                <MudDivider Class="my-4" />
+                <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Text" OnClick="CerrarDialogoAseguradora">Cancelar</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarAseguradoraDialogo">Guardar</MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="mt-4">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Nombre</th>
+                    <th>RIF</th>
+                    <th>Fecha Nacimiento</th>
+                    <th>Sexo</th>
+                    <th>Teléfono</th>
+                    <th>Correo</th>
+                    <th>Aseguradora</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in pacientes)
+                {
+                    <tr>
+                        <td>@p.Id</td>
+                        <td>@p.Nombre</td>
+                        <td>@p.Documento</td>
+                        <td>@p.FechaNacimiento.ToString("dd/MM/yyyy")</td>
+                        <td>@GetSexoLabel(p.Sexo)</td>
+                        <td>@p.Telefono</td>
+                        <td>@p.Correo</td>
+                        <td>@(p.AseguradoraNav?.Nombre ?? "-")</td>
+                        <td>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="@(() => EditarPaciente(p))">Editar</MudButton>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => EliminarPaciente(p.Id))">Eliminar</MudButton>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.MedicalServices" OnClick="@(() => VerFicha(p.Id))">Ficha</MudButton>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+</MudCard>
+
+@code {
+    private List<Paciente> pacientes = new();
+    private List<Aseguradora> aseguradoras = new();
+    private bool cargando = true;
+    private string? errorCarga;
+    private string? errorGuardar;
+
+    /// <summary>Error específico del catálogo de aseguradoras (no oculta la página).</summary>
+    private string? errorAseguradoras;
+
+    private string dialogoAseguradoraNombre = "";
+    private bool mostrarDialogoAseguradora = false;
+
+    /// <summary>Id seleccionado en el combo nativo. 0 = sin selección.</summary>
+    private int aseguradoraSeleccionadaId;
+
+    private bool mostrarFormulario = false;
+    private bool modoEdicion = false;
+    private Paciente pacienteEdicion = new();
+    private string pacienteFechaNacimientoString = "";
+
+    /// <summary>Texto visible del RIF con máscara aplicada.</summary>
+    private string _rifText = "";
+    private string RifText
+    {
+        get => _rifText;
+        set
+        {
+            var formateado = FormatearRif(value);
+            if (_rifText == formateado)
+                return;
+
+            _rifText = formateado;
+            pacienteEdicion.Documento = formateado;
+        }
+    }
+
+    /// <summary>
+    /// Máscara de RIF venezolano: prefijo V/E/J + guion + hasta 9 dígitos.
+    /// No usa JS, por lo que funciona correctamente dentro de WebView2.
+    /// </summary>
+    private static string FormatearRif(string? entrada)
+    {
+        if (string.IsNullOrWhiteSpace(entrada))
+            return string.Empty;
+
+        var texto = entrada.Trim().ToUpperInvariant();
+
+        var prefijo = 'V';
+        if (texto[0] is 'V' or 'E' or 'J')
+        {
+            prefijo = texto[0];
+            texto = texto[1..];
+        }
+
+        var digitos = new string(texto.Where(char.IsDigit).Take(9).ToArray());
+        if (digitos.Length == 0)
+            return prefijo.ToString();
+
+        return $"{prefijo}-{digitos}";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        cargando = true;
+        StateHasChanged();
+        try
+        {
+            await CargarAsync();
+            await CargarAseguradorasAsync();
+        }
+        finally
+        {
+            cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task CargarAsync()
+    {
+        errorCarga = null;
+        try
+        {
+            pacientes = await ClinicalService.ListarPacientesAsync();
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"Error al cargar pacientes: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Carga el catálogo de aseguradoras. Si la tabla está vacía, siembra los
+    /// valores por defecto y vuelve a consultar, de modo que el combo nunca
+    /// quede vacío por falta de datos.
+    /// </summary>
+    private async Task CargarAseguradorasAsync()
+    {
+        errorAseguradoras = null;
+        try
+        {
+            aseguradoras = await ClinicalService.ListarAseguradorasAsync();
+
+            if (aseguradoras.Count == 0)
+            {
+                var sembradas = await ClinicalService.SembrarCatalogosPorDefectoAsync();
+                if (sembradas > 0)
+                    aseguradoras = await ClinicalService.ListarAseguradorasAsync();
+            }
+
+            if (aseguradoras.Count == 0)
+            {
+                errorAseguradoras = "No hay aseguradoras activas. Use el botón «Nueva Aseguradora» para crear una.";
+            }
+        }
+        catch (Exception ex)
+        {
+            aseguradoras = new List<Aseguradora>();
+            errorAseguradoras = $"No se pudo cargar el catálogo de aseguradoras: {ex.Message}";
+        }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+
+    private string GetSexoLabel(string sexo) => sexo switch
+    {
+        "M" => "Hombre",
+        "F" => "Mujer",
+        "O" => "Otros",
+        _   => "Otros"
+    };
+
+    private void OnSexoChanged(string value) => pacienteEdicion.Sexo = value;
+
+    private async Task AbrirNuevoPaciente()
+    {
+        modoEdicion = false;
+        pacienteEdicion = new Paciente { Activo = true, Sexo = "O", TipoSangre = "" };
+        pacienteFechaNacimientoString = "";
+        _rifText = "";
+        aseguradoraSeleccionadaId = 0;
+        errorGuardar = null;
+
+        // Consultar SIEMPRE el catálogo al abrir el formulario de alta.
+        // Así el combo refleja cualquier aseguradora creada recientemente.
+        await CargarAseguradorasAsync();
+
+        mostrarFormulario = true;
+        StateHasChanged();
+    }
+
+    private async Task EditarPaciente(Paciente p)
+    {
+        modoEdicion = true;
+
+        // Copiamos a un objeto nuevo para preservar el Id
+        // y evitar modificar la entidad de la lista de EF directamente.
+        pacienteEdicion = new Paciente
+        {
+            Id                          = p.Id,
+            Nombre                      = p.Nombre,
+            Documento                   = p.Documento,
+            FechaNacimiento             = p.FechaNacimiento,
+            Sexo                        = p.Sexo,
+            Telefono                    = p.Telefono,
+            Correo                      = p.Correo,
+            Direccion                   = p.Direccion,
+            TipoSangre                  = p.TipoSangre,
+            Alergias                    = p.Alergias,
+            ContactoEmergenciaNombre    = p.ContactoEmergenciaNombre,
+            ContactoEmergenciaTelefono  = p.ContactoEmergenciaTelefono,
+            AseguradoraId               = p.AseguradoraId,
+            NumeroPoliza                = p.NumeroPoliza,
+            Activo                      = p.Activo,
+            AseguradoraNav              = null // Sin navegación para evitar tracking conflict en EF
+        };
+
+        pacienteFechaNacimientoString = p.FechaNacimiento.ToString("yyyy-MM-dd");
+
+        // El texto del RIF se asigna directamente para no re-formatear al editar.
+        _rifText = p.Documento;
+
+        // Recargar el catálogo al editar y preseleccionar la aseguradora actual.
+        await CargarAseguradorasAsync();
+        aseguradoraSeleccionadaId = p.AseguradoraId ?? 0;
+        if (aseguradoraSeleccionadaId > 0 &&
+            aseguradoras.All(a => a.Id != aseguradoraSeleccionadaId))
+        {
+            // La aseguradora está inactiva o fue eliminada: dejar el combo sin selección.
+            aseguradoraSeleccionadaId = 0;
+        }
+
+        errorGuardar = null;
+        mostrarFormulario = true;
+        StateHasChanged();
+    }
+
+    private void CancelarEdicion()
+    {
+        mostrarFormulario = false;
+        modoEdicion = false;
+        pacienteEdicion = new();
+        pacienteFechaNacimientoString = "";
+        _rifText = "";
+        aseguradoraSeleccionadaId = 0;
+        errorGuardar = null;
+    }
+
+    private void CrearAseguradoraDialogo()
+    {
+        dialogoAseguradoraNombre = "";
+        mostrarDialogoAseguradora = true;
+    }
+
+    private void CerrarDialogoAseguradora()
+    {
+        mostrarDialogoAseguradora = false;
+        dialogoAseguradoraNombre = "";
+    }
+
+    private async Task GuardarAseguradoraDialogo()
+    {
+        if (string.IsNullOrWhiteSpace(dialogoAseguradoraNombre))
+        {
+            errorGuardar = "Ingrese el nombre de la aseguradora.";
+            return;
+        }
+
+        try
+        {
+            // Si ya existe, seleccionarla directamente
+            var existente = aseguradoras.FirstOrDefault(a =>
+                a.Nombre.Equals(dialogoAseguradoraNombre.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (existente != null)
+            {
+                aseguradoraSeleccionadaId = existente.Id;
+                mostrarDialogoAseguradora = false;
+                dialogoAseguradoraNombre = "";
+                StateHasChanged();
+                return;
+            }
+
+            // Crear nueva aseguradora
+            var creada = await ClinicalService.CrearAseguradoraAsync(new Aseguradora
+            {
+                Nombre = dialogoAseguradoraNombre.Trim(),
+                Activo = true
+            });
+
+            // Mantener el combo ordenado y seleccionar la recién creada.
+            aseguradoras.Add(creada);
+            aseguradoras = aseguradoras.OrderBy(a => a.Nombre).ToList();
+            aseguradoraSeleccionadaId = creada.Id;
+            errorAseguradoras = null;
+            mostrarDialogoAseguradora = false;
+            dialogoAseguradoraNombre = "";
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorGuardar = ex.Message;
+        }
+    }
+
+    private async Task GuardarPacienteAsync()
+    {
+        errorGuardar = null;
+
+        if (string.IsNullOrWhiteSpace(pacienteEdicion.Nombre))
+        {
+            errorGuardar = "El nombre es obligatorio.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(pacienteEdicion.Documento))
+        {
+            errorGuardar = "El RIF / Cédula es obligatorio.";
+            return;
+        }
+
+        var documentoLimpio = pacienteEdicion.Documento.Trim().ToUpper();
+        var docRegex = new Regex(@"^[VEJG]-\d{1,9}$|^[VEJG]\d{1,9}$");
+        if (!docRegex.IsMatch(documentoLimpio))
+        {
+            errorGuardar = "RIF inválido. Formato: letra V/E/J/G seguida de guion y hasta 9 dígitos (ej: V-10908824)";
+            return;
+        }
+        pacienteEdicion.Documento = documentoLimpio;
+
+        if (!string.IsNullOrWhiteSpace(pacienteEdicion.Correo))
+        {
+            var correoLimpio = pacienteEdicion.Correo.Trim();
+            var correoRegex = new Regex(@"^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$");
+            if (!correoRegex.IsMatch(correoLimpio))
+            {
+                errorGuardar = "Correo inválido. Debe tener @ y dominio (ej: ejemplo@correo.com)";
+                return;
+            }
+            pacienteEdicion.Correo = correoLimpio;
+        }
+
+        if (!string.IsNullOrWhiteSpace(pacienteEdicion.TipoSangre))
+        {
+            var tipoSangreValido = new Regex(@"^(A|B|AB|O)[+-]$|^O$");
+            if (!tipoSangreValido.IsMatch(pacienteEdicion.TipoSangre.Trim().ToUpper()))
+            {
+                errorGuardar = "Tipo de sangre inválido. Use: O+, A-, B+, AB-, etc. o deje vacío.";
+                return;
+            }
+            pacienteEdicion.TipoSangre = pacienteEdicion.TipoSangre.Trim().ToUpper();
+        }
+        else
+        {
+            pacienteEdicion.TipoSangre = null;
+        }
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(pacienteFechaNacimientoString))
+                pacienteEdicion.FechaNacimiento = DateOnly.Parse(pacienteFechaNacimientoString);
+
+            // El combo nativo entrega directamente el Id seleccionado (0 = ninguna).
+            pacienteEdicion.AseguradoraId = aseguradoraSeleccionadaId > 0
+                ? aseguradoraSeleccionadaId
+                : (int?)null;
+            pacienteEdicion.AseguradoraNav = null;
+
+            if (modoEdicion)
+                await ClinicalService.ActualizarPacienteAsync(pacienteEdicion);
+            else
+                await ClinicalService.CrearPacienteAsync(pacienteEdicion);
+
+            mostrarFormulario = false;
+            modoEdicion = false;
+            pacienteEdicion = new();
+            pacienteFechaNacimientoString = "";
+            _rifText = "";
+            aseguradoraSeleccionadaId = 0;
+            await CargarAsync();
+            await CargarAseguradorasAsync();
+            StateHasChanged();
+        }
+        catch (ClinicalException ex)
+        {
+            errorGuardar = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorGuardar = ex.Message;
+        }
+    }
+
+    private async Task EliminarPaciente(int id)
+    {
+        try
+        {
+            var eliminado = await ClinicalService.EliminarPacienteAsync(id);
+            if (eliminado)
+                await CargarAsync();
+            else
+                errorCarga = "No se encontró el paciente para eliminar.";
+        }
+        catch (ClinicalException ex)
+        {
+            errorCarga = ex.Message;
+        }
+    }
+
+    private void VerFicha(int id) => NavigationManager.NavigateTo($"/fichamedica/{id}");
+}

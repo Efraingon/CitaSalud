@@ -1,0 +1,558 @@
+@page "/citas"
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Enums
+@using CitaSalud.Infrastructure.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using System.Text.RegularExpressions
+@attribute [Authorize]
+@inject ClinicalService ClinicalService
+@inject ClinicalAccessContext AccessContext
+
+<MudCard Elevation="4" Class="pa-6 clinical-page">
+    <MudStack Row="true" Spacing="2" Class="mb-4 clinical-page-header" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h5">Gestión de Citas</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AbrirNuevaCita">
+            @(modoEdicion ? "Guardar Cambios" : "Nueva Cita")
+        </MudButton>
+        @if (modoEdicion)
+        {
+            <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Close" OnClick="CancelarEdicion">Cancelar</MudButton>
+        }
+    </MudStack>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">Agenda de citas médicas</MudText>
+    <FiltroFechas HoyPorDefecto="true" OnAplicar="AplicarFiltroFechas" />
+    <MudDivider Class="my-4" />
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="mt-8" />
+    }
+    else if (errorCarga is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+    }
+    else
+    {
+        @if (mostrarFormulario)
+        {
+            <MudPaper Elevation="2" Class="pa-4 mt-4" Style="border-radius: 12px;">
+                <MudText Typo="Typo.h6" Class="mb-4">
+                    @(modoEdicion ? "Editar Cita #@citaEdicion.Id" : "Registrar Nueva Cita")
+                </MudText>
+
+                <MudGrid Spacing="4">
+                    <MudItem xs="12" md="6">
+                        <!-- Combos NATIVOS: sin interop JS, funcionan siempre en WebView2. -->
+                        <label class="native-field-label" for="cita-paciente">Paciente</label>
+                        <select id="cita-paciente" class="native-select" @bind="pacienteSeleccionadoId">
+                            <option value="0">— Seleccione un paciente —</option>
+                            @foreach (var p in pacientes)
+                            {
+                                <option value="@p.Id">@p.Nombre (RIF: @p.Documento)</option>
+                            }
+                        </select>
+
+                        <label class="native-field-label" for="cita-doctor">Doctor</label>
+                        <select id="cita-doctor" class="native-select" @bind="doctorSeleccionadoId" disabled="@EsMedico">
+                            @if (!EsMedico)
+                            {
+                                <option value="0">— Seleccione un doctor —</option>
+                            }
+                            @foreach (var d in doctoresVisibles)
+                            {
+                                <option value="@d.Id">@d.Nombre — @d.GetEspecialidadesResumen()</option>
+                            }
+                        </select>
+                        @if (EsMedico)
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                                Las citas se asignan automáticamente a su doctor vinculado.
+                            </MudText>
+                        }
+
+                        <div class="fecha-hora-grid">
+                            <MudTextField Label="Fecha" @bind-Value="citaFechaString" FullWidth InputType="InputType.Date" Required />
+                            <MudTextField Label="Hora (HH:mm)" @bind-Value="citaHora" FullWidth Required InputType="InputType.Time" />
+                        </div>
+                        <MudTextField Label="Motivo" @bind-Value="citaEdicion.Motivo" FullWidth Required 
+                                      Lines="5" MaxLength="100" HelperText="Máximo 100 caracteres" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudText Typo="Typo.subtitle2" Class="mb-2 mud-text-secondary">Estado</MudText>
+                        <MudRadioGroup T="EstadoConsulta" Value="@estadoSeleccionado" ValueChanged="OnEstadoChanged">
+                            <MudRadio T="EstadoConsulta" Value="EstadoConsulta.Pendiente" Color="Color.Primary">Pendiente</MudRadio>
+                            <MudRadio T="EstadoConsulta" Value="EstadoConsulta.EnCurso" Color="Color.Secondary">En Curso</MudRadio>
+                            <MudRadio T="EstadoConsulta" Value="EstadoConsulta.Completada" Color="Color.Success">Completada</MudRadio>
+                            <MudRadio T="EstadoConsulta" Value="EstadoConsulta.Cancelada" Color="Color.Error">Cancelada</MudRadio>
+                        </MudRadioGroup>
+                        <MudTextField Label="Peso (kg)" @bind-Value="citaPesoKg" FullWidth InputType="InputType.Number" />
+                        <MudTextField Label="Talla (cm)" @bind-Value="citaTallaCm" FullWidth InputType="InputType.Number" />
+                        <MudTextField Label="Presión Sistólica" @bind-Value="citaPresionSistolica" FullWidth InputType="InputType.Number" />
+                        <MudTextField Label="Presión Diastólica" @bind-Value="citaPresionDiastolica" FullWidth InputType="InputType.Number" />
+                    </MudItem>
+                </MudGrid>
+
+                @if (errorGuardar is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Class="mt-4">@errorGuardar</MudAlert>
+                }
+
+                <MudDivider Class="my-4" />
+                <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Text" OnClick="CancelarEdicion">Cancelar</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarCitaAsync">
+                        @(modoEdicion ? "Actualizar" : "Crear")
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+
+        <MudGrid Spacing="4" Class="mt-4">
+            <MudItem xs="12" sm="6" md="4">
+                <MudPaper Elevation="2" Class="pa-4" Style="text-align: center;">
+                    <MudText Typo="Typo.h4">@totalCitas</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">Total del periodo</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <MudPaper Elevation="2" Class="pa-4" Style="text-align: center;">
+                    <MudText Typo="Typo.h4">@completadas</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">Completadas</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <MudPaper Elevation="2" Class="pa-4" Style="text-align: center;">
+                    <MudText Typo="Typo.h4">@pendientes</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">Pendientes</MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <!-- Barra de búsqueda en BD -->
+        <MudTextField T="string" Value="@textoBusqueda" ValueChanged="BuscarCitasEnBDAsync"
+                      Placeholder="🔍 Buscar las citas del periodo por paciente, doctor o motivo..."
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      Clearable="true" Immediate="true" FullWidth="true" Class="mt-6 mb-2 clinical-search" />
+        @if (!string.IsNullOrWhiteSpace(textoBusqueda))
+        {
+            <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="mb-3">
+                Resultados para "@textoBusqueda" (@TextoPeriodo): @citas.Count citas encontradas
+            </MudChip>
+        }
+
+        <div class="clinical-table-scroll">
+        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="mt-2 clinical-table">
+            <thead>
+                <tr>
+                    <th>Fecha y hora</th>
+                    <th>Paciente</th>
+                    <th>Doctor</th>
+                    <th>Motivo</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in citas)
+                {
+                    <tr>
+                        <td>@c.FechaHora.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@c.Paciente?.Nombre</td>
+                        <td>@c.Doctor?.Nombre</td>
+                        <td>@c.Motivo</td>
+                        <td>
+                            <MudChip T="string" Color="@GetEstadoColor(c.Estado)" Size="Size.Small">
+                                @(c.Estado?.ToString() ?? "-")
+                            </MudChip>
+                        </td>
+                        <td>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="@(() => EditarCita(c))">Editar</MudButton>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => EliminarCita(c.Id))">Eliminar</MudButton>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        </div>
+    }
+</MudCard>
+
+@code {
+    private List<Consulta> citas = new();
+    private List<Paciente> pacientes = new();
+    private List<Doctor> doctores = new();
+    private bool cargando = true;
+    private string? errorCarga;
+    private string? errorGuardar;
+    private int totalCitas;
+    private int completadas;
+    private int pendientes;
+
+    private bool mostrarFormulario = false;
+    private bool modoEdicion = false;
+    private Consulta citaEdicion = new();
+    private int pacienteSeleccionadoId;
+    private int doctorSeleccionadoId;
+    private string citaFechaString = "";
+    private string citaHora = "";
+    private EstadoConsulta estadoSeleccionado = EstadoConsulta.Pendiente;
+    private string citaPesoKg = "";
+    private string citaTallaCm = "";
+    private string citaPresionSistolica = "";
+    private string citaPresionDiastolica = "";
+    private string textoBusqueda = "";
+
+    // Filtro por rango de fechas (por defecto: el día actual).
+    private DateTime? filtroDesde = DateTime.Today;
+    private DateTime? filtroHasta = DateTime.Today;
+
+    private bool EsMedico => AccessContext.EstaAutenticado && !AccessContext.EsAdministrador;
+    private List<Doctor> doctoresVisibles => EsMedico
+        ? doctores.Where(d => d.Id == AccessContext.DoctorId).ToList()
+        : doctores;
+
+    private string TextoPeriodo
+    {
+        get
+        {
+            if (!filtroDesde.HasValue && !filtroHasta.HasValue)
+                return "todo el histórico";
+
+            var desde = filtroDesde ?? DateTime.Today.AddYears(-10);
+            var hasta = filtroHasta ?? DateTime.Today;
+
+            return desde.Date == hasta.Date
+                ? $"el día {desde:dd/MM/yyyy}"
+                : $"{desde:dd/MM/yyyy} – {hasta:dd/MM/yyyy}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        cargando = true;
+        StateHasChanged();
+        try
+        {
+            await CargarAsync();
+            await CargarPacientesAsync();
+            await CargarDoctoresAsync();
+        }
+        finally
+        {
+            cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private bool EnRango(Consulta c)
+    {
+        if (filtroDesde.HasValue && c.FechaHora.Date < filtroDesde.Value.Date)
+            return false;
+        if (filtroHasta.HasValue && c.FechaHora.Date > filtroHasta.Value.Date)
+            return false;
+        return true;
+    }
+
+    private async Task AplicarFiltroFechas((DateTime? Desde, DateTime? Hasta) rango)
+    {
+        filtroDesde = rango.Desde;
+        filtroHasta = rango.Hasta;
+        textoBusqueda = "";
+        await CargarAsync();
+        StateHasChanged();
+    }
+
+    private async Task CargarAsync()
+    {
+        errorCarga = null;
+        try
+        {
+            var todas = await ClinicalService.ListarConsultasAsync();
+            citas = todas.Where(EnRango).OrderBy(c => c.FechaHora).ToList();
+            totalCitas = citas.Count;
+            completadas = citas.Count(c => c.Estado == EstadoConsulta.Completada);
+            pendientes = citas.Count(c => c.Estado == EstadoConsulta.Pendiente || c.Estado == EstadoConsulta.EnCurso);
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"Error al cargar citas: {ex.Message}";
+        }
+    }
+
+    private async Task CargarPacientesAsync()
+    {
+        try
+        {
+            pacientes = await ClinicalService.ListarPacientesAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al cargar pacientes: {ex.Message}");
+        }
+    }
+
+    private async Task CargarDoctoresAsync()
+    {
+        try
+        {
+            doctores = await ClinicalService.ListarDoctoresAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al cargar doctores: {ex.Message}");
+        }
+    }
+
+
+
+    private async Task BuscarCitasEnBDAsync(string valor)
+    {
+        textoBusqueda = valor;
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            await CargarAsync();
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            var resultados = await ClinicalService.BuscarConsultasAsync(valor);
+            citas = resultados.Where(EnRango).OrderBy(c => c.FechaHora).ToList();
+            totalCitas = citas.Count;
+            completadas = citas.Count(c => c.Estado == EstadoConsulta.Completada);
+            pendientes = citas.Count(c => c.Estado == EstadoConsulta.Pendiente || c.Estado == EstadoConsulta.EnCurso);
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorCarga = ex.Message;
+        }
+    }
+
+    private void OnEstadoChanged(EstadoConsulta value) => estadoSeleccionado = value;
+
+    private async Task AbrirNuevaCita()
+    {
+        modoEdicion = false;
+        citaEdicion = new Consulta { Estado = EstadoConsulta.Pendiente, FechaHora = DateTime.Now };
+        estadoSeleccionado = EstadoConsulta.Pendiente;
+        pacienteSeleccionadoId = 0;
+        doctorSeleccionadoId = EsMedico ? AccessContext.DoctorId ?? 0 : 0;
+        citaFechaString = DateTime.Now.ToString("yyyy-MM-dd");
+        citaHora = DateTime.Now.ToString("HH:mm");
+        citaPesoKg = "";
+        citaTallaCm = "";
+        citaPresionSistolica = "";
+        citaPresionDiastolica = "";
+        errorGuardar = null;
+
+        // Recargar SIEMPRE los catálogos al abrir el formulario.
+        await CargarPacientesAsync();
+        await CargarDoctoresAsync();
+
+        mostrarFormulario = true;
+        StateHasChanged();
+    }
+
+    private async Task EditarCita(Consulta c)
+    {
+        modoEdicion = true;
+
+        // Copia DESACOPLADA para no mutar la entidad rastreada por el DbContext.
+        citaEdicion = new Consulta
+        {
+            Id = c.Id,
+            PacienteId = c.PacienteId,
+            DoctorId = c.DoctorId,
+            FechaHora = c.FechaHora,
+            Motivo = c.Motivo,
+            Estado = c.Estado,
+            PesoKg = c.PesoKg,
+            TallaCm = c.TallaCm,
+            PresionSistolica = c.PresionSistolica,
+            PresionDiastolica = c.PresionDiastolica,
+            FrecuenciaCardiaca = c.FrecuenciaCardiaca,
+            TemperaturaC = c.TemperaturaC,
+            SaturacionOxigeno = c.SaturacionOxigeno,
+            FrecuenciaRespiratoria = c.FrecuenciaRespiratoria,
+            FechaCreacion = c.FechaCreacion,
+            RowVersion = c.RowVersion
+        };
+
+        estadoSeleccionado = c.Estado ?? EstadoConsulta.Pendiente;
+
+        // Recargar catálogos y preseleccionar los valores actuales.
+        await CargarPacientesAsync();
+        await CargarDoctoresAsync();
+
+        pacienteSeleccionadoId = c.PacienteId;
+        doctorSeleccionadoId = c.DoctorId;
+
+        citaFechaString = c.FechaHora.ToString("yyyy-MM-dd");
+        citaHora = c.FechaHora.ToString("HH:mm");
+        citaPesoKg = c.PesoKg?.ToString() ?? "";
+        citaTallaCm = c.TallaCm?.ToString() ?? "";
+        citaPresionSistolica = c.PresionSistolica?.ToString() ?? "";
+        citaPresionDiastolica = c.PresionDiastolica?.ToString() ?? "";
+        errorGuardar = null;
+        mostrarFormulario = true;
+        StateHasChanged();
+    }
+
+    private void CancelarEdicion()
+    {
+        mostrarFormulario = false;
+        modoEdicion = false;
+        citaEdicion = new();
+        pacienteSeleccionadoId = 0;
+        doctorSeleccionadoId = 0;
+        citaFechaString = "";
+        citaHora = "";
+        estadoSeleccionado = EstadoConsulta.Pendiente;
+        citaPesoKg = "";
+        citaTallaCm = "";
+        citaPresionSistolica = "";
+        citaPresionDiastolica = "";
+        errorGuardar = null;
+    }
+
+    private async Task GuardarCitaAsync()
+    {
+        errorGuardar = null;
+
+        if (pacienteSeleccionadoId <= 0)
+        {
+            errorGuardar = "Debe seleccionar un paciente de la lista.";
+            return;
+        }
+        if (doctorSeleccionadoId <= 0)
+        {
+            errorGuardar = "Debe seleccionar un doctor de la lista.";
+            return;
+        }
+        if (!DateOnly.TryParseExact(
+                citaFechaString,
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var fechaSeleccionada))
+        {
+            errorGuardar = "Seleccione una fecha válida.";
+            return;
+        }
+        if (!TimeOnly.TryParseExact(
+                citaHora,
+                new[] { "HH:mm", "HH:mm:ss" },
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var horaSeleccionada))
+        {
+            errorGuardar = "Ingrese una hora válida.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(citaEdicion.Motivo))
+        {
+            errorGuardar = "El motivo es obligatorio.";
+            return;
+        }
+
+        try
+        {
+            citaEdicion.FechaHora = fechaSeleccionada.ToDateTime(horaSeleccionada);
+            citaEdicion.PacienteId = pacienteSeleccionadoId;
+            citaEdicion.DoctorId = doctorSeleccionadoId;
+            citaEdicion.Estado = estadoSeleccionado;
+
+            if (!string.IsNullOrWhiteSpace(citaPesoKg))
+                citaEdicion.PesoKg = decimal.Parse(citaPesoKg);
+            else
+                citaEdicion.PesoKg = null;
+
+            if (!string.IsNullOrWhiteSpace(citaTallaCm))
+                citaEdicion.TallaCm = decimal.Parse(citaTallaCm);
+            else
+                citaEdicion.TallaCm = null;
+
+            if (!string.IsNullOrWhiteSpace(citaPresionSistolica))
+                citaEdicion.PresionSistolica = short.Parse(citaPresionSistolica);
+            else
+                citaEdicion.PresionSistolica = null;
+
+            if (!string.IsNullOrWhiteSpace(citaPresionDiastolica))
+                citaEdicion.PresionDiastolica = short.Parse(citaPresionDiastolica);
+            else
+                citaEdicion.PresionDiastolica = null;
+
+            if (modoEdicion)
+            {
+                await ClinicalService.ActualizarConsultaAsync(citaEdicion);
+            }
+            else
+            {
+                await ClinicalService.CrearConsultaAsync(
+                    pacienteId: citaEdicion.PacienteId,
+                    doctorId: citaEdicion.DoctorId,
+                    fechaHora: citaEdicion.FechaHora,
+                    motivo: citaEdicion.Motivo,
+                    estado: estadoSeleccionado,
+                    pesoKg: citaEdicion.PesoKg,
+                    tallaCm: citaEdicion.TallaCm,
+                    presionSistolica: citaEdicion.PresionSistolica,
+                    presionDiastolica: citaEdicion.PresionDiastolica);
+            }
+
+            mostrarFormulario = false;
+            modoEdicion = false;
+            citaEdicion = new();
+            pacienteSeleccionadoId = 0;
+            doctorSeleccionadoId = 0;
+            await CargarAsync();
+            StateHasChanged();
+        }
+        catch (ClinicalException ex)
+        {
+            errorGuardar = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorGuardar = ex.InnerException != null ? $"{ex.Message} -> {ex.InnerException.Message}" : ex.Message;
+        }
+    }
+
+    private async Task EliminarCita(int id)
+    {
+        try
+        {
+            var eliminado = await ClinicalService.EliminarConsultaAsync(id);
+            if (eliminado)
+            {
+                await CargarAsync();
+                StateHasChanged();
+            }
+            else
+            {
+                errorCarga = "No se encontró la cita para eliminar.";
+            }
+        }
+        catch (ClinicalException ex)
+        {
+            errorCarga = ex.Message;
+        }
+    }
+
+    private MudBlazor.Color GetEstadoColor(EstadoConsulta? estado)
+    {
+        return estado switch
+        {
+            EstadoConsulta.Pendiente => MudBlazor.Color.Primary,
+            EstadoConsulta.EnCurso => MudBlazor.Color.Secondary,
+            EstadoConsulta.Completada => MudBlazor.Color.Success,
+            EstadoConsulta.Cancelada => MudBlazor.Color.Error,
+            _ => MudBlazor.Color.Primary
+        };
+    }
+}

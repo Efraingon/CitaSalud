@@ -1,0 +1,440 @@
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Enums
+@using CitaSalud.Domain.Exceptions
+@using CitaSalud.Infrastructure.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject ClinicalService ClinicalService
+@inject ClinicalAccessContext AccessContext
+@inject NavigationManager NavigationManager
+@inject ImpresionPendienteService ImpresionPendiente
+
+<MudPaper Elevation="4" Class="pa-6">
+    @if (consultaCreada is null)
+    {
+        <MudText Typo="Typo.h5">Nueva Consulta Médica</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+            Registre la consulta y, si lo requiere, la receta del paciente en un solo paso.
+        </MudText>
+        <MudDivider Class="my-4" />
+
+        <MudForm @ref="form">
+            <MudTextField Label="Paciente" Value="@(pacienteSeleccionado?.Nombre ?? "")" ReadOnly="true" FullWidth="true" />
+
+            <!-- Combo nativo: no usa el popover JS de MudBlazor (falla en WebView2). -->
+            <label class="native-field-label" for="dialog-doctor">Doctor</label>
+            <select id="dialog-doctor" class="native-select" @bind="doctorSeleccionadoId" disabled="@EsMedico">
+                @if (!EsMedico)
+                {
+                    <option value="0">— Seleccione un doctor —</option>
+                }
+                @foreach (var d in doctoresVisibles)
+                {
+                    <option value="@d.Id">@d.Nombre (@d.GetEspecialidadesResumen())</option>
+                }
+            </select>
+            @if (EsMedico)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                    La consulta se asignará automáticamente a su doctor vinculado.
+                </MudText>
+            }
+
+            <MudDivider Class="my-4" />
+
+            <MudText Typo="Typo.subtitle1">Datos de la Consulta</MudText>
+
+            <div class="fecha-hora-grid">
+                <MudTextField Label="Fecha"
+                              @bind-Value="fechaString"
+                              InputType="InputType.Date"
+                              FullWidth="true"
+                              Required="true" />
+                <MudTextField Label="Hora"
+                              @bind-Value="horaString"
+                              InputType="InputType.Time"
+                              FullWidth="true"
+                              Required="true" />
+            </div>
+
+            <label class="native-field-label" for="dialog-estado">Estado</label>
+            <select id="dialog-estado" class="native-select" @bind="estadoSeleccionado">
+                <option value="1">Pendiente</option>
+                <option value="2">En Curso</option>
+                <option value="3">Completada</option>
+                <option value="4">Cancelada</option>
+            </select>
+
+            <MudDivider Class="my-4" />
+
+            <MudText Typo="Typo.subtitle1">Constantes Vitales</MudText>
+            <MudGrid Spacing="4">
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Peso (kg)" @bind-Value="pesoKg" FullWidth="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Talla (cm)" @bind-Value="tallaCm" FullWidth="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Presión Sistólica" @bind-Value="presionSistolica" FullWidth="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Presión Diastólica" @bind-Value="presionDiastolica" FullWidth="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="FC (lpm)" @bind-Value="frecuenciaCardiaca" FullWidth="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Temperatura (°C)" @bind-Value="temperatura" FullWidth="true" />
+                </MudItem>
+            </MudGrid>
+
+            <MudDivider Class="my-4" />
+
+            <MudText Typo="Typo.subtitle1">Motivo de la Consulta</MudText>
+            <MudTextField Label="Motivo" @bind-Value="motivo" Lines="2" FullWidth="true" MaxLength="100"
+                          HelperText="Máximo 100 caracteres." />
+
+            <MudDivider Class="my-4" />
+
+            <MudText Typo="Typo.subtitle1">Diagnóstico y tratamiento</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+                Puede completarlo ahora para imprimir la consulta de inmediato, o después desde el Historial Clínico.
+            </MudText>
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="8">
+                    <MudTextField Label="Diagnóstico" @bind-Value="diagnostico" FullWidth MaxLength="200" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudTextField Label="Código CIE-10" @bind-Value="codigoDiagnostico" FullWidth MaxLength="10"
+                                  HelperText="Entre 3 y 10 caracteres (ej: I10, J06, Z00.0)." />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField Label="Tratamiento" @bind-Value="tratamiento" FullWidth MaxLength="500" />
+                </MudItem>
+            </MudGrid>
+
+            <MudDivider Class="my-4" />
+
+            <MudSwitch T="bool" @bind-Value="incluirReceta" Color="Color.Primary"
+                       Label="Crear receta médica para el paciente" />
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+                La receta se guarda junto con la consulta y podrá imprimirse al finalizar.
+            </MudText>
+
+            @if (incluirReceta)
+            {
+                <MudTextField Label="Indicaciones generales" @bind-Value="indicacionesReceta" FullWidth Lines="2"
+                              MaxLength="1000" HelperText="Instrucciones generales para el paciente." />
+
+                <MedicamentosEditor Medicamentos="medicamentosReceta" />
+            }
+        </MudForm>
+
+        @if (errorMensaje is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@errorMensaje</MudAlert>
+        }
+
+        <MudDivider Class="my-4" />
+
+        <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+            <MudButton Variant="Variant.Text" OnClick="CancelarAsync" Disabled="@guardando">Cancelar</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarConsulta" Disabled="@guardando">
+                @if (guardando)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                    <span>Guardando...</span>
+                }
+                else
+                {
+                    <span>@(incluirReceta ? "Guardar consulta y receta" : "Crear Consulta")</span>
+                }
+            </MudButton>
+        </MudStack>
+    }
+    else
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-3">
+            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Large" />
+            <div class="ml-3">
+                <MudText Typo="Typo.h5">Consulta registrada</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Consulta #@consultaCreada.Id@(recetaCreada is not null ? $" · Receta #{recetaCreada.Id}" : "")
+                </MudText>
+            </div>
+        </MudStack>
+
+        <MudAlert Severity="Severity.Success" Class="mb-4">
+            @if (recetaCreada is not null)
+            {
+                <span>La consulta y la receta del paciente se guardaron correctamente.</span>
+            }
+            else
+            {
+                <span>La consulta del paciente se guardó correctamente.</span>
+            }
+        </MudAlert>
+
+        @if (!PuedeImprimirConsulta)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">
+                La consulta aún no tiene diagnóstico. Complete el diagnóstico en el Historial Clínico
+                para poder imprimirla.
+            </MudAlert>
+        }
+
+        <MudText Typo="Typo.subtitle1" Class="mb-2">Imprimir para el paciente</MudText>
+        <MudStack Row="true" Spacing="2" Class="flex-wrap">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Print"
+                       Disabled="@(!PuedeImprimirConsulta)"
+                       OnClick="ImprimirConsulta">
+                Imprimir consulta
+            </MudButton>
+            @if (recetaCreada is not null)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Secondary"
+                           StartIcon="@Icons.Material.Filled.Medication"
+                           OnClick="ImprimirReceta">
+                    Imprimir receta
+                </MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Info"
+                           StartIcon="@Icons.Material.Filled.Print"
+                           OnClick="ImprimirAmbos">
+                    Imprimir ambos
+                </MudButton>
+            }
+        </MudStack>
+
+        <MudDivider Class="my-4" />
+
+        <MudStack Row="true" Justify="Justify.FlexEnd">
+            <MudButton Variant="Variant.Text" OnClick="Finalizar">Finalizar</MudButton>
+        </MudStack>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public int PacienteId { get; set; }
+    [Parameter] public EventCallback OnCreada { get; set; }
+    [Parameter] public EventCallback OnCancelar { get; set; }
+
+    private Paciente? pacienteSeleccionado;
+    private List<Doctor> doctoresDisponibles = new();
+    private int doctorSeleccionadoId;
+    private string fechaString = DateTime.Today.ToString("yyyy-MM-dd");
+    private string horaString = DateTime.Now.ToString("HH:mm");
+    private int estadoSeleccionado = (int)EstadoConsulta.Pendiente;
+    private decimal? pesoKg;
+    private decimal? tallaCm;
+    private short? presionSistolica;
+    private short? presionDiastolica;
+    private short? frecuenciaCardiaca;
+    private decimal? temperatura;
+    private string motivo = "";
+    private string diagnostico = "";
+    private string codigoDiagnostico = "";
+    private string tratamiento = "";
+
+    private bool incluirReceta;
+    private string indicacionesReceta = "";
+    private readonly List<MedicamentoRecetado> medicamentosReceta = new();
+
+    private bool guardando;
+    private string? errorMensaje;
+    private MudBlazor.MudForm form = new MudBlazor.MudForm();
+
+    private Consulta? consultaCreada;
+    private RecetaMedica? recetaCreada;
+
+    private bool EsMedico => AccessContext.EstaAutenticado && !AccessContext.EsAdministrador;
+    private List<Doctor> doctoresVisibles => EsMedico
+        ? doctoresDisponibles.Where(d => d.Id == AccessContext.DoctorId).ToList()
+        : doctoresDisponibles;
+
+    protected override async Task OnInitializedAsync()
+    {
+        pacienteSeleccionado = await ClinicalService.ObtenerPacienteAsync(PacienteId);
+        doctoresDisponibles = await ClinicalService.ListarDoctoresAsync();
+        doctorSeleccionadoId = EsMedico ? AccessContext.DoctorId ?? 0 : 0;
+    }
+
+    private async Task Cancelar()
+    {
+        doctorSeleccionadoId = EsMedico ? AccessContext.DoctorId ?? 0 : 0;
+        fechaString = DateTime.Today.ToString("yyyy-MM-dd");
+        horaString = DateTime.Now.ToString("HH:mm");
+        estadoSeleccionado = (int)EstadoConsulta.Pendiente;
+        motivo = "";
+        pesoKg = null;
+        tallaCm = null;
+        presionSistolica = null;
+        presionDiastolica = null;
+        frecuenciaCardiaca = null;
+        temperatura = null;
+        errorMensaje = null;
+        await OnCancelar.InvokeAsync();
+    }
+
+    private Task CancelarAsync() => Cancelar();
+
+    private async Task GuardarConsulta()
+    {
+        errorMensaje = null;
+
+        if (doctorSeleccionadoId <= 0)
+        {
+            errorMensaje = "Debe seleccionar un doctor.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            errorMensaje = "El motivo es obligatorio.";
+            return;
+        }
+        if (motivo.Trim().Length > 100)
+        {
+            errorMensaje = "El motivo no puede superar 100 caracteres.";
+            return;
+        }
+        var codigoLimpio = codigoDiagnostico?.Trim() ?? "";
+        if (codigoLimpio.Length > 0 && (codigoLimpio.Length < 3 || codigoLimpio.Length > 10))
+        {
+            errorMensaje = "El código CIE-10 debe tener entre 3 y 10 caracteres (ejemplo: I10, J06, Z00.0), o dejarse vacío.";
+            return;
+        }
+        if (!DateOnly.TryParseExact(
+                fechaString,
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var fechaSeleccionada))
+        {
+            errorMensaje = "La fecha es obligatoria.";
+            return;
+        }
+
+        if (!TimeOnly.TryParseExact(
+                horaString,
+                new[] { "HH:mm", "HH:mm:ss" },
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var horaSeleccionada))
+        {
+            errorMensaje = "La hora es obligatoria.";
+            return;
+        }
+
+        RecetaMedica? receta = null;
+        if (incluirReceta)
+        {
+            if (medicamentosReceta.Count == 0)
+            {
+                errorMensaje = "Agregue al menos un medicamento a la receta o desactive la opción de receta.";
+                return;
+            }
+
+            foreach (var medicamento in medicamentosReceta)
+            {
+                if (string.IsNullOrWhiteSpace(medicamento.Nombre) ||
+                    string.IsNullOrWhiteSpace(medicamento.Dosis) ||
+                    string.IsNullOrWhiteSpace(medicamento.Frecuencia))
+                {
+                    errorMensaje = "Complete nombre, dosis y frecuencia de todos los medicamentos de la receta.";
+                    return;
+                }
+            }
+
+            receta = new RecetaMedica
+            {
+                FechaEmision = fechaSeleccionada.ToDateTime(horaSeleccionada),
+                Indicaciones = string.IsNullOrWhiteSpace(indicacionesReceta) ? null : indicacionesReceta.Trim(),
+                Medicamentos = medicamentosReceta
+            };
+        }
+
+        var fechaHora = fechaSeleccionada.ToDateTime(horaSeleccionada);
+
+        guardando = true;
+        try
+        {
+            var consulta = await ClinicalService.CrearConsultaAsync(
+                pacienteId: PacienteId,
+                doctorId: doctorSeleccionadoId,
+                fechaHora: fechaHora,
+                motivo: motivo,
+                estado: (EstadoConsulta)estadoSeleccionado,
+                pesoKg: pesoKg,
+                tallaCm: tallaCm,
+                presionSistolica: presionSistolica,
+                presionDiastolica: presionDiastolica,
+                frecuenciaCardiaca: frecuenciaCardiaca,
+                temperaturaC: temperatura,
+                diagnostico: diagnostico,
+                tratamiento: tratamiento,
+                codigoDiagnostico: codigoLimpio,
+                receta: receta);
+
+            consultaCreada = consulta;
+            recetaCreada = receta is not null && receta.Id > 0 ? receta : null;
+            errorMensaje = null;
+
+            // Conserva los documentos para poder imprimirlos también al
+            // regresar de la vista de impresión.
+            ImpresionPendiente.Registrar(consulta.Id, recetaCreada?.Id);
+        }
+        catch (ClinicalException ex)
+        {
+            errorMensaje = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorMensaje = ex.InnerException is not null
+                ? $"{ex.Message} -> {ex.InnerException.Message}"
+                : ex.Message;
+            AppLog.Write("ERROR", "NuevaConsultaDialog.GuardarConsulta", ex);
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private bool PuedeImprimirConsulta => !string.IsNullOrWhiteSpace(diagnostico);
+
+    /* La entidad devuelta por CrearConsultaAsync no trae cargada la historia
+       clínica, por eso la disponibilidad de impresión se decide con el texto
+       capturado en el formulario. */
+
+    private string VolverAFicha => $"/fichamedica/{PacienteId}";
+
+    private void ImprimirConsulta()
+    {
+        if (consultaCreada is null)
+            return;
+
+        NavigationManager.NavigateTo(RutaImpresion.ConVolver(
+            $"/impresion/consulta/{consultaCreada.Id}", VolverAFicha));
+    }
+
+    private void ImprimirReceta()
+    {
+        if (recetaCreada is null)
+            return;
+
+        NavigationManager.NavigateTo(RutaImpresion.ConVolver(
+            $"/impresion/receta/{recetaCreada.Id}", VolverAFicha));
+    }
+
+    private void ImprimirAmbos()
+    {
+        if (consultaCreada is null)
+            return;
+
+        NavigationManager.NavigateTo(RutaImpresion.ConVolver(
+            $"/impresion/consulta/{consultaCreada.Id}/completa", VolverAFicha));
+    }
+
+    private Task Finalizar() => OnCreada.InvokeAsync();
+}

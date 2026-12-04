@@ -1,0 +1,65 @@
+@page "/"
+@using MudBlazor
+@inject NavigationManager NavigationManager
+
+<MudContainer Class="mt-8">
+    <MudText Typo="Typo.h4" Align="Align.Center">🏥 CitaSalud - Gestión Médica</MudText>
+    <MudText Typo="Typo.subtitle1" Align="Align.Center" Class="mb-8">Sistema de Gestión de Consultas Médicas e Historias Clínicas</MudText>
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudCard Class="ma-2" Elevation="4">
+                <MudCardContent>
+                    <MudIcon Icon="medical_services" Size="Size.Large" Class="mud-text-primary" />
+                    <MudText Typo="Typo.h6" Class="mt-2">Nueva Consulta</MudText>
+                    <MudText Typo="Typo.body1" Class="mb-4">Registrar una nueva consulta médica con constantes vitales.</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" @onclick="IrANuevaConsulta">
+                        Crear Consulta
+                    </MudButton>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudCard Class="ma-2" Elevation="4">
+                <MudCardContent>
+                    <MudIcon Icon="person_search" Size="Size.Large" Class="mud-text-secondary" />
+                    <MudText Typo="Typo.h6" Class="mt-2">Buscar Paciente</MudText>
+                    <MudText Typo="Typo.body1" Class="mb-4">Buscar y ver la ficha médica de un paciente.</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" FullWidth="true" @onclick="IrABuscarPaciente">
+                        Buscar Paciente
+                    </MudButton>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudCard Class="ma-2" Elevation="4">
+                <MudCardContent>
+                    <MudIcon Icon="history" Size="Size.Large" Class="mud-text-info" />
+                    <MudText Typo="Typo.h6" Class="mt-2">Historial Clínico</MudText>
+                    <MudText Typo="Typo.body1" Class="mb-4">Revisar el historial de consultas y diagnósticos previos.</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Info" FullWidth="true" @onclick="IrAHistorial">
+                        Ver Historial
+                    </MudButton>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+
+    <MudDivider Class="mt-8" />
+
+    <MudPaper Elevation="2" Class="pa-4 mt-4">
+        <MudText Typo="Typo.h6">Información del Sistema</MudText>
+        <MudText Typo="Typo.body2">
+            <strong>Versión:</strong> 1.0.0<br />
+            <strong>Base de datos:</strong> SQL Server 2019 (CitaSaludDB)<br />
+            <strong>Framework:</strong> .NET 9 + Blazor + MudBlazor<br />
+            <strong>Arquitectura:</strong> WPF Blazor Hybrid + Web SaaS
+        </MudText>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private void IrANuevaConsulta() => NavigationManager.NavigateTo("consulta/nueva");
+    private void IrABuscarPaciente() => NavigationManager.NavigateTo("paciente/buscar");
+    private void IrAHistorial() => NavigationManager.NavigateTo("historial");
+}

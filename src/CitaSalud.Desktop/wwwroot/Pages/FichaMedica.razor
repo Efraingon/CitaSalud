@@ -1,0 +1,430 @@
+@page "/fichamedica/{PacienteId:int}"
+@namespace CitaSalud.Desktop.Pages
+@attribute [Authorize]
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Enums
+@using CitaSalud.Domain.Exceptions
+@using CitaSalud.Infrastructure.Services
+@using CitaSalud.Desktop.Pages
+@using System.IO
+@inject ClinicalService ClinicalService
+@inject NavigationManager NavigationManager
+
+<MudCard Elevation="4" Class="pa-6">
+    <MudText Typo="Typo.h5">Ficha Médica del Paciente #@PacienteId</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2">Consultas, evoluciones e informes digitales</MudText>
+    <BannerImpresionPendiente />
+    <MudDivider Class="my-4" />
+</MudCard>
+
+@if (cargando)
+{
+    <MudProgressCircular Indeterminate="true" Class="mt-8" />
+}
+else if (errorCarga is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mt-4">@errorCarga</MudAlert>
+}
+else
+{
+    <MudTabs ActivePanelIndex="@activeIndex" ActivePanelIndexChanged="OnTabChanged" Class="mt-4">
+        <MudTabPanel Text="👤 Datos Generales">
+            <MudCard Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6">Ficha del Paciente</MudText>
+                <MudDivider Class="my-4" />
+
+                <MudGrid Spacing="4">
+                    <MudItem xs="12" md="6">
+                        <MudTextField Label="Nombre completo" @bind-Value="nombre" FullWidth />
+                        <MudTextField Label="Cédula / DNI" @bind-Value="documento" FullWidth />
+                        <MudTextField Label="Teléfono" @bind-Value="telefono" FullWidth />
+                        <MudTextField Label="Correo electrónico" @bind-Value="correo" FullWidth />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField Label="Fecha de nacimiento" @bind-Value="fechaNacimiento" FullWidth />
+                        <MudTextField Label="Sexo" @bind-Value="sexo" FullWidth />
+                        <MudTextField Label="Tipo de sangre" @bind-Value="tipoSangre" FullWidth />
+                        <MudTextField Label="Aseguradora" @bind-Value="aseguradora" FullWidth />
+                    </MudItem>
+                </MudGrid>
+
+                <MudDivider Class="my-4" />
+
+                <MudText Typo="Typo.subtitle1">Constantes Vitales Actuales</MudText>
+                <MudGrid Spacing="4" Class="mt-2">
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudTextField Label="Peso (kg)" @bind-Value="peso" FullWidth />
+                    </MudItem>
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudTextField Label="Talla (cm)" @bind-Value="talla" FullWidth />
+                    </MudItem>
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudTextField Label="Presión S/D" @bind-Value="presionSistolica" FullWidth />
+                    </MudItem>
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudTextField Label="Presión D/C" @bind-Value="presionDiastolica" FullWidth />
+                    </MudItem>
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudTextField Label="FC (lpm)" @bind-Value="frecuenciaCardiaca" FullWidth />
+                    </MudItem>
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudTextField Label="Temp (°C)" @bind-Value="temperatura" FullWidth />
+                    </MudItem>
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudTextField Label="SpO₂ %" @bind-Value="saturacion" FullWidth />
+                    </MudItem>
+                    <MudItem xs="6" sm="4" md="3">
+                        <MudTextField Label="FR (lpm)" @bind-Value="frecuenciaRespiratoria" FullWidth />
+                    </MudItem>
+                </MudGrid>
+            </MudCard>
+        </MudTabPanel>
+
+        <MudTabPanel Text="📅 Historial">
+            <MudCard Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6">Historial de Consultas</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">Evoluciones clínicas ordenadas por fecha</MudText>
+                <MudDivider Class="my-4" />
+
+                @if (consultas.Count == 0)
+                {
+                    <MudText Class="mud-text-secondary">No hay consultas registradas para este paciente.</MudText>
+                }
+                else
+                {
+                    <MudTimeline>
+                        @foreach (var c in consultas.OrderByDescending(x => x.FechaHora))
+                        {
+                            <MudTimelineItem Icon="@GetIconoEstado(c.Estado)" Color="@GetColorEstado(c.Estado)">
+                                <MudText Typo="Typo.subtitle2">@c.FechaHora.ToString("dd/MM/yyyy HH:mm")</MudText>
+                                <MudText Typo="Typo.body2">@c.Motivo</MudText>
+                                <MudText Typo="Typo.body2">
+                                    @(DiagnosticoPendiente(c) ? "Diagnóstico pendiente de registrar" : c.HistoriaClinica?.Diagnostico)
+                                </MudText>
+
+                                <MudStack Row="true" Spacing="1" Class="mt-2">
+                                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                                               Color="@(DiagnosticoPendiente(c) ? Color.Warning : Color.Primary)"
+                                               StartIcon="@Icons.Material.Filled.EditNote"
+                                               OnClick="@(() => AbrirEvaluacion(c))">
+                                        Diagnóstico
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                                               StartIcon="@Icons.Material.Filled.Medication"
+                                               OnClick="@(() => AbrirNuevaReceta(c))">
+                                        Agregar receta
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                                               StartIcon="@Icons.Material.Filled.Print"
+                                               OnClick="@(() => ImprimirConsulta(c.Id))">
+                                        Imprimir consulta
+                                    </MudButton>
+                                </MudStack>
+
+                                @if (c.Recetas.Count > 0)
+                                {
+                                    <MudStack Row="false" Spacing="1" Class="mt-1 ml-2">
+                                        @foreach (var receta in c.Recetas.OrderByDescending(r => r.FechaEmision))
+                                        {
+                                            <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                                                <MudText Typo="Typo.caption">Receta #@receta.Id · @receta.Medicamentos.Count medicamento(s)</MudText>
+                                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                                           StartIcon="@Icons.Material.Filled.Print"
+                                                           OnClick="@(() => ImprimirReceta(receta.Id))">
+                                                    Imprimir
+                                                </MudButton>
+                                                <MudButton Variant="Variant.Text" Size="Size.Small"
+                                                           StartIcon="@Icons.Material.Filled.Edit"
+                                                           OnClick="@(() => AbrirEditarReceta(c, receta.Id))">
+                                                    Editar
+                                                </MudButton>
+                                            </MudStack>
+                                        }
+                                    </MudStack>
+                                }
+                            </MudTimelineItem>
+                        }
+                    </MudTimeline>
+                }
+
+                <MudDivider Class="my-4" />
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.MedicalServices" OnClick="@(() => AbrirNuevaConsulta())">
+                    Nueva Consulta
+                </MudButton>
+            </MudCard>
+        </MudTabPanel>
+
+        <MudTabPanel Text="📄 Informes">
+            <MudCard Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6">Informes Digitales del Paciente</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">Lista de informes adjuntos</MudText>
+                <MudDivider Class="my-4" />
+
+                @if (informes.Count == 0)
+                {
+                    <MudText Class="mud-text-secondary">No hay informes registrados para este paciente.</MudText>
+                }
+                else
+                {
+                    foreach (var informe in informes)
+                    {
+                        <MudPaper Elevation="2" Class="pa-2 ma-2" Style="border-radius: 8px;">
+                            <MudText Typo="Typo.subtitle2">@informe.NombreArchivo</MudText>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@informe.FechaSubida.ToString("dd/MM/yyyy")</MudText>
+                            <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" OnClick="@(() => EliminarInformeAsync(informe.Id))">
+                                Eliminar
+                            </MudButton>
+                        </MudPaper>
+                    }
+                }
+
+                <MudDivider Class="my-4" />
+
+                <MudText Typo="Typo.subtitle1">Adjuntar Nuevo Informe</MudText>
+                <MudFileUpload T="Microsoft.AspNetCore.Components.Forms.IBrowserFile" Accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" FilesChanged="OnFilesChanged" />
+            </MudCard>
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@if (mostrarDialogoNuevaConsulta)
+{
+    <div class="dialog-overlay"></div>
+    <div class="dialog-panel">
+        <NuevaConsultaDialog PacienteId="@PacienteId"
+                             OnCreada="OnConsultaCreada"
+                             OnCancelar="CerrarDialogoNuevaConsulta" />
+    </div>
+}
+
+@if (consultaEvaluacion is not null)
+{
+    <div class="dialog-overlay"></div>
+    <div class="dialog-panel">
+        <EvaluacionClinicaDialog ConsultaId="@consultaEvaluacion.Id"
+                                  OnGuardada="CerrarDialogosYActualizar"
+                                  OnCancelar="CerrarDialogos" />
+    </div>
+}
+
+@if (consultaReceta is not null)
+{
+    <div class="dialog-overlay"></div>
+    <div class="dialog-panel">
+        <RecetaMedicaDialog ConsultaId="@consultaReceta.Id"
+                            RecetaId="@recetaEnEdicionId"
+                            OnGuardada="CerrarDialogosYActualizarReceta"
+                            OnCancelar="CerrarDialogos" />
+    </div>
+}
+
+@code {
+    [Parameter] public int PacienteId { get; set; }
+
+    private Paciente paciente = new();
+    private List<Consulta> consultas = new();
+    private List<InformeDigital> informes = new();
+    private bool cargando = true;
+    private string? errorCarga;
+    private int activeIndex = 0;
+    private bool mostrarDialogoNuevaConsulta;
+    private Consulta? consultaEvaluacion;
+    private Consulta? consultaReceta;
+    private int? recetaEnEdicionId;
+
+    private string nombre = "";
+    private string documento = "";
+    private string telefono = "";
+    private string correo = "";
+    private string fechaNacimiento = "";
+    private string sexo = "O";
+    private string tipoSangre = "";
+    private string aseguradora = "";
+
+    private string peso = "";
+    private string talla = "";
+    private string presionSistolica = "";
+    private string presionDiastolica = "";
+    private string frecuenciaCardiaca = "";
+    private string temperatura = "";
+    private string saturacion = "";
+    private string frecuenciaRespiratoria = "";
+
+    private Task OnFilesChanged(Microsoft.AspNetCore.Components.Forms.IBrowserFile file)
+    {
+        return ProcesarArchivoAsync(file);
+    }
+
+    private Task OnTabChanged(int index) => Task.CompletedTask;
+
+    private string GetIconoEstado(EstadoConsulta? estado)
+    {
+        return estado switch
+        {
+            EstadoConsulta.Pendiente => Icons.Material.Filled.AccessTime,
+            EstadoConsulta.EnCurso => Icons.Material.Filled.PauseCircle,
+            EstadoConsulta.Completada => Icons.Material.Filled.CheckCircle,
+            EstadoConsulta.Cancelada => Icons.Material.Filled.Cancel,
+            _ => Icons.Material.Filled.Help
+        };
+    }
+
+    private MudBlazor.Color GetColorEstado(EstadoConsulta? estado)
+    {
+        return estado switch
+        {
+            EstadoConsulta.Pendiente => MudBlazor.Color.Primary,
+            EstadoConsulta.EnCurso => MudBlazor.Color.Secondary,
+            EstadoConsulta.Completada => MudBlazor.Color.Success,
+            EstadoConsulta.Cancelada => MudBlazor.Color.Error,
+            _ => MudBlazor.Color.Primary
+        };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarDatosAsync();
+    }
+
+    private async Task CargarDatosAsync()
+    {
+        cargando = true;
+        errorCarga = null;
+        StateHasChanged();
+
+        try
+        {
+            var pacienteActual = await ClinicalService.ObtenerPacienteAsync(PacienteId);
+            paciente = pacienteActual ?? new Paciente();
+            nombre = paciente.Nombre;
+            documento = paciente.Documento;
+            telefono = paciente.Telefono ?? "";
+            correo = paciente.Correo ?? "";
+            fechaNacimiento = paciente.FechaNacimiento.ToString("dd/MM/yyyy");
+            sexo = paciente.Sexo;
+            tipoSangre = paciente.TipoSangre ?? "";
+            aseguradora = paciente.AseguradoraNav?.Nombre ?? "";
+
+            consultas = await ClinicalService.ListarConsultasPorPacienteAsync(PacienteId);
+            informes = await ClinicalService.ListarInformesDigitalesAsync(PacienteId, true);
+        }
+        catch (ClinicalException ex)
+        {
+            errorCarga = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorCarga = $"Error al cargar la ficha: {ex.Message}";
+            AppLog.Write("ERROR", "FichaMedica.CargarDatosAsync", ex);
+        }
+        finally
+        {
+            cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private void AbrirNuevaConsulta()
+    {
+        mostrarDialogoNuevaConsulta = true;
+    }
+
+    private async Task OnConsultaCreada()
+    {
+        mostrarDialogoNuevaConsulta = false;
+        await CargarDatosAsync();
+    }
+
+    private void CerrarDialogoNuevaConsulta()
+    {
+        mostrarDialogoNuevaConsulta = false;
+    }
+
+    private static bool DiagnosticoPendiente(Consulta consulta)
+    {
+        var diagnostico = consulta.HistoriaClinica?.Diagnostico;
+        return string.IsNullOrWhiteSpace(diagnostico) ||
+               diagnostico == "Diagnóstico pendiente de registrar" ||
+               diagnostico == "Consulta inicial";
+    }
+
+    private void AbrirEvaluacion(Consulta consulta)
+    {
+        consultaEvaluacion = consulta;
+    }
+
+    private void AbrirNuevaReceta(Consulta consulta)
+    {
+        consultaReceta = consulta;
+        recetaEnEdicionId = null;
+    }
+
+    private void AbrirEditarReceta(Consulta consulta, int recetaId)
+    {
+        consultaReceta = consulta;
+        recetaEnEdicionId = recetaId;
+    }
+
+    private void CerrarDialogos()
+    {
+        consultaEvaluacion = null;
+        consultaReceta = null;
+        recetaEnEdicionId = null;
+    }
+
+    private async Task CerrarDialogosYActualizar()
+    {
+        CerrarDialogos();
+        await CargarDatosAsync();
+    }
+
+    private async Task CerrarDialogosYActualizarReceta(RecetaMedica receta)
+    {
+        CerrarDialogos();
+        await CargarDatosAsync();
+    }
+
+    private void ImprimirConsulta(int consultaId)
+    {
+        NavigationManager.NavigateTo(RutaImpresion.ConVolver(
+            $"/impresion/consulta/{consultaId}", $"/fichamedica/{PacienteId}"));
+    }
+
+    private void ImprimirReceta(int recetaId)
+    {
+        NavigationManager.NavigateTo(RutaImpresion.ConVolver(
+            $"/impresion/receta/{recetaId}", $"/fichamedica/{PacienteId}"));
+    }
+
+    private async Task EliminarInformeAsync(int id)
+    {
+        var eliminado = await ClinicalService.EliminarInformeDigitalAsync(id);
+        if (eliminado)
+        {
+            informes = await ClinicalService.ListarInformesDigitalesAsync(PacienteId, true);
+        }
+    }
+
+    private async Task ProcesarArchivoAsync(Microsoft.AspNetCore.Components.Forms.IBrowserFile file)
+    {
+        if (file == null)
+        {
+            return;
+        }
+
+        using var stream = file.OpenReadStream(file.Size, CancellationToken.None);
+        using var memoryStream = new MemoryStream();
+        await stream.CopyToAsync(memoryStream);
+        var contenido = memoryStream.ToArray();
+
+        await ClinicalService.AdjuntarInformeDigitalAsync(
+            pacienteId: PacienteId,
+            nombreArchivo: file.Name,
+            contenido: contenido,
+            contentType: file.ContentType,
+            tipo: TipoInforme.Examen);
+
+        informes = await ClinicalService.ListarInformesDigitalesAsync(PacienteId, true);
+    }
+}

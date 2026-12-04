@@ -1,0 +1,169 @@
+ENTREGABLE CITA SALUD DESKTOP
+Windows x64 - Version 1.0.0 - 20/11/2026
+======================================================================
+
+1. CONTENIDO
+----------------------------------------------------------------------
+
+Aplicacion\
+  CitaSalud.Desktop.exe
+  Publicacion autocontenida de la aplicacion Desktop/WPF Blazor Hybrid.
+  No requiere instalar .NET 9 ni copiar archivos desde Visual Studio.
+
+BaseDatos\
+  CitaSaludDB_Entregable_20261120.bak
+  Respaldo completo de la base CitaSaludDB, creado con los datos actuales,
+  el diagnostico, la receta y los medicamentos registrados.
+
+  RestaurarBaseDatos.cmd / RestaurarBaseDatos.ps1
+  Restaura la base incluida en la entrega.
+
+  ConfigurarBaseDatos.cmd / ConfigurarBaseDatos.ps1
+  Ajusta la cadena de conexion de la aplicacion.
+
+  SQL_Actualizar_Recetas_Especialidades_Multiples.sql
+  Script idempotente para bases legacy que todavia no tengan el esquema nuevo.
+
+  SQL_Verificar_Recetas_Especialidades_Multiples.sql
+  Verifica el esquema y los datos de la actualizacion.
+
+INSTALAR.cmd
+  Instalador guiado: restaura la base, configura el servidor e inicia la app.
+
+ComprobarRequisitos.cmd
+  Verifica sistema operativo, SQL Server, sqlcmd, WebView2 y archivos.
+
+
+2. REQUISITOS DE LA MAQUINA DESTINO
+----------------------------------------------------------------------
+
+- Windows 10 u 11, arquitectura x64.
+- Microsoft Edge WebView2 Runtime.
+  Descarga: https://developer.microsoft.com/microsoft-edge/webview2/
+- SQL Server 2019 o posterior. SQL Server Express es suficiente.
+- SQL Server Management Studio o SQL Server Command Line Utilities (sqlcmd).
+- Permisos para instalar/iniciar el servicio SQL Server.
+
+La aplicacion es autocontenida y NO requiere instalar .NET 9.
+
+
+3. INSTALACION RECOMENDADA
+----------------------------------------------------------------------
+
+1) Extraiga todo el paquete en una carpeta estable, por ejemplo:
+
+   C:\CitaSalud\
+
+2) Instale SQL Server Express si aun no existe. Se recomienda:
+   - Edition: Express.
+   - Feature: Database Engine.
+   - Mixed Mode o Windows Authentication.
+   - Agregue el usuario de Windows que ejecutara CitaSalud como inicio de
+     sesion de Windows / administrador de SQL Server.
+
+3) Instale Microsoft Edge WebView2 Runtime.
+
+4) Abra "ComprobarRequisitos.cmd" y confirme que los componentes estén OK.
+
+5) Haga doble clic en "INSTALAR.cmd" y acepte la elevacion a administrador.
+   El instalador solicitara el nombre del servidor SQL.
+
+   Ejemplos:
+   - Instancia local predeterminada de SQL Express:  .\SQLEXPRESS
+   - Instancia local predeterminada (no Express):  localhost
+   - SQL Server en otra maquina:  SERVIDOR\SQLEXPRESS
+
+6) Confirme el reemplazo solamente si desea transferir exactamente los datos
+   incluidos en esta entrega. Si la base ya existe y tiene informacion que
+   necesita conservar, cancele y haga su propio respaldo antes de continuar.
+
+7) Al finalizar, CitaSalud se iniciara automaticamente. En adelante puede
+   ejecutarlo con:
+
+   C:\CitaSalud\Aplicacion\CitaSalud.Desktop.exe
+
+Si la aplicacion se instala en otra carpeta, el archivo appsettings.json queda
+configurado junto al ejecutable dentro de esa carpeta.
+
+
+4. INSTALACION MANUAL DE LA BASE DE DATOS
+----------------------------------------------------------------------
+
+Si prefiere usar SQL Server Management Studio:
+
+1. Restaure el archivo:
+   BaseDatos\CitaSaludDB_Entregable_20261120.bak
+
+2. Destino:
+   Base de datos: CitaSaludDB
+   Archivos de datos: use las rutas predeterminadas de SQL Server.
+   Si es una restauracion sobre una base existente, use WITH REPLACE.
+
+3. Edite:
+   Aplicacion\appsettings.json
+
+   La cadena debe quedar, por ejemplo:
+
+   "CitaSaludDB": "Server=.\\SQLEXPRESS;Database=CitaSaludDB;Trusted_Connection=True;TrustServerCertificate=True;"
+
+4) Inicie Aplicacion\CitaSalud.Desktop.exe.
+
+
+5. AUTENTICACION SQL SERVER
+----------------------------------------------------------------------
+
+El instalador utiliza Windows Integrated Authentication, que es la opcion
+recomendada para una aplicacion medica local.
+
+Si debe usar autenticacion SQL Server, edite Aplicacion\appsettings.json y
+sustituya Trusted_Connection=True por:
+
+User Id=USUARIO_SQL;Password=CONTRASENA;
+
+Proteja ese archivo y limite los permisos de lectura del usuario que ejecuta
+la aplicacion.
+
+
+6. ESTRUCTURA FUNCIONAL INCLUIDA
+----------------------------------------------------------------------
+
+- Historial clinico con diagnostico, CIE-10, tratamiento y notas internas.
+- Consulta imprimible A4 con datos del paciente, constantes y diagnostico.
+- Recetas medicas por consulta: alta, edicion, medicamentos e impresion A4.
+- Varias especialidades por doctor.
+- Consultas nuevas con historia clinica pendiente, sin duplicados.
+- Las notas medicas internas no se imprimen para el paciente.
+
+
+7. SOLUCION DE PROBLEMAS
+----------------------------------------------------------------------
+
+La aplicacion no inicia:
+- Ejecute ComprobarRequisitos.cmd.
+- Verifique que WebView2 Runtime este instalado.
+- Revise %LOCALAPPDATA%\CitaSalud\logs\citasalud-YYYYMMDD.log.
+
+No encuentra la base de datos:
+- Confirme que el servicio MSSQL$SQLEXPRESS o MSSQLSERVER este iniciado.
+- Verifique el nombre del servidor en Aplicacion\appsettings.json.
+- Confirme que el usuario de Windows tenga permisos sobre la base.
+
+Error al restaurar:
+- Ejecute INSTALAR.cmd como administrador.
+- Compruebe que sqlcmd este en el PATH.
+- Puede restaurar manualmente el .bak con SQL Server Management Studio.
+
+No se abre la vista de impresion:
+- CitaSalud usa la funcion window.print() del sistema.
+- Debe existir una impresora configurada en Windows.
+- Verifique tambien los permisos de impresion del usuario.
+
+
+8. CONTENIDO DE LA BASE ENTREGADA
+----------------------------------------------------------------------
+
+El respaldo se genero el 20/11/2026 e incluye el estado vigente de
+CitaSaludDB: doctores, especialidades, pacientes, consultas, historias
+clinicas, recetas, medicamentos, aseguradoras, informes digitales y sus
+relaciones. Las pruebas automatizadas se realizaron sobre una copia separada;
+no se dejaron datos de prueba en el respaldo de entrega.

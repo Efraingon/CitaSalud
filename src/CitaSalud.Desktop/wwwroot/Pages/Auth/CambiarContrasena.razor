@@ -1,0 +1,207 @@
+@page "/cambiar-contrasena"
+@namespace CitaSalud.Desktop.Pages.Auth
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Authorization
+@using CitaSalud.Desktop.Authentication
+@using CitaSalud.Domain.Exceptions
+@using CitaSalud.Infrastructure.Services
+@inject UsuarioService UsuarioService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Cambiar contraseña · CitaSalud</PageTitle>
+
+<MudPaper Elevation="4" Class="pa-6 auth-password-card">
+    <div class="auth-page-heading">
+        <div class="auth-brand__mark" aria-hidden="true">
+            <MudIcon Icon="@Icons.Material.Filled.Password" Size="Size.Large" />
+        </div>
+        <div>
+            <MudText Typo="Typo.h5">Cambiar contraseña</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-1">
+                Actualice sus credenciales de acceso.
+            </MudText>
+        </div>
+    </div>
+
+    <MudDivider Class="my-5" />
+
+    @if (Obligatorio is true)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mb-4">
+            Debe establecer una contraseña personal antes de continuar usando el sistema.
+        </MudAlert>
+    }
+
+    @if (cambioCompletado)
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Dense="true" Class="mb-4" role="status">
+            Su contraseña fue actualizada correctamente.
+        </MudAlert>
+    }
+
+    <form @onsubmit="CambiarContrasenaAsync" @onsubmit:preventDefault>
+        <MudTextField @bind-Value="contrasenaActual"
+                      Label="Contraseña actual"
+                      Variant="Variant.Outlined"
+                      FullWidth
+                      Required
+                      Disabled="@enviando"
+                      InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@(mostrarContrasena ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                      AdornmentAriaLabel="@(mostrarContrasena ? "Ocultar contraseñas" : "Mostrar contraseñas")"
+                      OnAdornmentClick="AlternarVisibilidadContrasena"
+                      autocomplete="current-password" />
+
+        <MudTextField @bind-Value="contrasenaNueva"
+                      Label="Nueva contraseña"
+                      Variant="Variant.Outlined"
+                      FullWidth
+                      Required
+                      Disabled="@enviando"
+                      InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                      autocomplete="new-password"
+                      Class="mt-2" />
+
+        <MudTextField @bind-Value="confirmarContrasena"
+                      Label="Confirmar nueva contraseña"
+                      Variant="Variant.Outlined"
+                      FullWidth
+                      Required
+                      Disabled="@enviando"
+                      InputType="@(mostrarContrasena ? InputType.Text : InputType.Password)"
+                      autocomplete="new-password"
+                      Class="mt-2" />
+
+        <div class="auth-password-rules mt-4">
+            <MudText Typo="Typo.subtitle2" Class="mb-2">La nueva contraseña debe cumplir:</MudText>
+            <ul>
+                @foreach (var regla in AuthValidation.ObtenerReglasContrasena())
+                {
+                    <li>@regla</li>
+                }
+            </ul>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mt-4" role="alert">
+                @error
+            </MudAlert>
+        }
+
+        <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-6">
+            @if (cambioCompletado && EsDestinoLocal(ReturnUrl))
+            {
+                <MudButton Variant="Variant.Text" OnClick="VolverAlDestino">Cancelar</MudButton>
+            }
+            <MudButton ButtonType="ButtonType.Submit"
+                       Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Disabled="@enviando"
+                       StartIcon="@Icons.Material.Filled.Save">
+                @if (enviando)
+                {
+                    <MudProgressCircular Color="Color.Inherit" Indeterminate="true" Size="Size.Small" Class="mr-2" />
+                    <span>Actualizando…</span>
+                }
+                else
+                {
+                    <span>Actualizar contraseña</span>
+                }
+            </MudButton>
+        </MudStack>
+    </form>
+</MudPaper>
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "obligatorio")]
+    public bool? Obligatorio { get; set; }
+
+    private string contrasenaActual = string.Empty;
+    private string contrasenaNueva = string.Empty;
+    private string confirmarContrasena = string.Empty;
+    private string? error;
+    private bool mostrarContrasena;
+    private bool enviando;
+    private bool cambioCompletado;
+
+    private async Task CambiarContrasenaAsync()
+    {
+        error = null;
+
+        if (string.IsNullOrWhiteSpace(contrasenaActual))
+        {
+            error = "Ingrese su contraseña actual.";
+            return;
+        }
+
+        if (!AuthValidation.EsContrasenaFuerte(contrasenaNueva))
+        {
+            error = "La nueva contraseña no cumple los requisitos de seguridad.";
+            return;
+        }
+
+        if (string.Equals(contrasenaActual, contrasenaNueva, StringComparison.Ordinal))
+        {
+            error = "La nueva contraseña debe ser diferente de la actual.";
+            return;
+        }
+
+        if (!string.Equals(contrasenaNueva, confirmarContrasena, StringComparison.Ordinal))
+        {
+            error = "La nueva contraseña y su confirmación no coinciden.";
+            return;
+        }
+
+        enviando = true;
+        try
+        {
+            await UsuarioService.CambiarContrasenaPropiaAsync(contrasenaActual, contrasenaNueva);
+            contrasenaActual = string.Empty;
+            contrasenaNueva = string.Empty;
+            confirmarContrasena = string.Empty;
+            cambioCompletado = true;
+        }
+        catch (ClinicalException ex)
+        {
+            error = ex.Message;
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            error = ex.Message;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception)
+        {
+            error = "No se pudo cambiar la contraseña. Intente nuevamente.";
+        }
+        finally
+        {
+            enviando = false;
+        }
+    }
+
+    private void AlternarVisibilidadContrasena() => mostrarContrasena = !mostrarContrasena;
+
+    private void VolverAlDestino() => NavigationManager.NavigateTo(ReturnUrl!, replace: true);
+
+    private static bool EsDestinoLocal(string? destino)
+    {
+        return !string.IsNullOrWhiteSpace(destino)
+            && destino.StartsWith('/')
+            && !destino.StartsWith("//", StringComparison.Ordinal)
+            && !destino.StartsWith("/login", StringComparison.OrdinalIgnoreCase)
+            && !destino.StartsWith("/cambiar-contrasena", StringComparison.OrdinalIgnoreCase);
+    }
+}

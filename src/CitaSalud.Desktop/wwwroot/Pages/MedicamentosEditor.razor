@@ -1,0 +1,88 @@
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+
+@*
+    Editor reutilizable de medicamentos para recetas.
+    Se usa al crear una receta independiente y también dentro del
+    formulario de creación de consulta.
+*@
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+    <MudText Typo="Typo.subtitle2">Medicamentos</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+               StartIcon="@Icons.Material.Filled.Add" OnClick="Agregar">
+        Agregar medicamento
+    </MudButton>
+</MudStack>
+
+@if (Medicamentos.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Dense="true">
+        Agregue al menos un medicamento a la receta.
+    </MudAlert>
+}
+
+@for (var indice = 0; indice < Medicamentos.Count; indice++)
+{
+    var indiceActual = indice;
+    var medicamento = Medicamentos[indiceActual];
+
+    <MudPaper Elevation="1" Class="pa-3 mb-3">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+            <MudText Typo="Typo.subtitle2">Medicamento @(indiceActual + 1)</MudText>
+            <MudSpacer />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                           Color="Color.Error"
+                           Size="Size.Small"
+                           OnClick="@(() => Eliminar(indiceActual))" />
+        </MudStack>
+
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="6">
+                <MudTextField Label="Medicamento" @bind-Value="medicamento.Nombre" FullWidth Required MaxLength="150" />
+            </MudItem>
+            <MudItem xs="6" md="3">
+                <MudTextField Label="Dosis" @bind-Value="medicamento.Dosis" FullWidth Required MaxLength="100" />
+            </MudItem>
+            <MudItem xs="6" md="3">
+                <MudTextField Label="Vía" @bind-Value="medicamento.ViaAdministracion" FullWidth MaxLength="50"
+                              Placeholder="Oral, IM, IV..." />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudTextField Label="Frecuencia" @bind-Value="medicamento.Frecuencia" FullWidth Required MaxLength="100"
+                              Placeholder="Cada 8 horas" />
+            </MudItem>
+            <MudItem xs="6" md="4">
+                <MudTextField Label="Duración" @bind-Value="medicamento.Duracion" FullWidth MaxLength="100"
+                              Placeholder="7 días" />
+            </MudItem>
+            <MudItem xs="6" md="4">
+                <MudTextField Label="Cantidad" @bind-Value="medicamento.Cantidad" InputType="InputType.Number" FullWidth />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+}
+
+@code {
+    [Parameter] public List<MedicamentoRecetado> Medicamentos { get; set; } = new();
+
+    private void Agregar()
+    {
+        Medicamentos.Add(new MedicamentoRecetado
+        {
+            Orden = Medicamentos.Count + 1
+        });
+    }
+
+    private void Eliminar(int indice)
+    {
+        if (indice < 0 || indice >= Medicamentos.Count)
+            return;
+
+        Medicamentos.RemoveAt(indice);
+
+        for (var i = 0; i < Medicamentos.Count; i++)
+            Medicamentos[i].Orden = i + 1;
+    }
+}

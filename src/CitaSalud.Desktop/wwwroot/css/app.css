@@ -1,0 +1,539 @@
+/* ═══════════════════════════════════════════════════════════════════
+   CitaSalud - Sistema de diseño Glassmorphism
+   Paleta: Teal (esmeralda) + Slate + acentos violeta
+   Objetivo: interfaz profesional, transparente y compacta (menos scroll)
+   ═══════════════════════════════════════════════════════════════════ */
+:root {
+    --cs-primary: #14B8A6;
+    --cs-primary-600: #0D9488;
+    --cs-primary-300: #5EEAD4;
+    --cs-accent: #8B5CF6;
+    --cs-accent-300: #C4B5FD;
+
+    --cs-bg: #0A0F1C;
+    --cs-bg-2: #0C1424;
+
+    --cs-glass: rgba(255, 255, 255, 0.055);
+    --cs-glass-strong: rgba(255, 255, 255, 0.09);
+    --cs-glass-hover: rgba(255, 255, 255, 0.10);
+    --cs-border: rgba(255, 255, 255, 0.14);
+    --cs-border-soft: rgba(255, 255, 255, 0.09);
+    --cs-shadow: 0 12px 34px rgba(0, 0, 0, 0.38);
+
+    --cs-text: #E7EEF9;
+    --cs-text-2: #9AA7BD;
+
+    --cs-success: #34D399;
+    --cs-warning: #FBBF24;
+    --cs-error: #F87171;
+    --cs-info: #38BDF8;
+}
+
+html, body { height: 100%; }
+
+/* Fondo con degradados (glassmorphism) — sin dependencias externas */
+body {
+    background-color: var(--cs-bg);
+    background-image:
+        radial-gradient(1100px 620px at 6% -12%, rgba(20, 184, 166, 0.22), transparent 60%),
+        radial-gradient(920px 560px at 102% -4%, rgba(139, 92, 246, 0.18), transparent 55%),
+        radial-gradient(820px 620px at 50% 122%, rgba(56, 189, 248, 0.12), transparent 62%),
+        linear-gradient(160deg, #0A0F1C 0%, #0C1424 55%, #0A0F1C 100%);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+    color: var(--cs-text);
+    font-family: 'Roboto', 'Segoe UI', Helvetica, Arial, sans-serif;
+}
+
+body::before,
+body::after { content: none !important; }
+
+/* ── Superficies de vidrio ───────────────────────────────────────── */
+.mud-paper,
+.mud-card {
+    background: var(--cs-glass) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid var(--cs-border-soft);
+    border-radius: 14px !important;
+    box-shadow: var(--cs-shadow) !important;
+}
+
+/* Los popovers/diálogos necesitan fondo sólido para ser legibles */
+.mud-popover .mud-paper,
+.mud-dialog .mud-paper,
+.mud-popover,
+.mud-dialog {
+    background-color: #121A2B !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.mud-card { transition: box-shadow .25s ease, border-color .25s ease; }
+.mud-card:hover { border-color: var(--cs-border); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45) !important; }
+
+/* ── Barra superior (glass) ──────────────────────────────────────── */
+.mud-appbar {
+    background: rgba(10, 15, 28, 0.72) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border-bottom: 1px solid var(--cs-border-soft);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.30) !important;
+}
+
+.app-bar-compact {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 68px !important;
+    height: 68px !important;
+    padding: 0 12px !important;
+    overflow: hidden;
+}
+
+.app-bar-compact > .mud-spacer {
+    flex: 1 1 24px !important;
+    min-width: 10px;
+}
+
+/* ── Menú lateral (glass + compacto) ─────────────────────────────── */
+.sidebar-menu {
+    position: relative;
+    z-index: 1;
+    padding: 12px !important;
+}
+
+.sidebar-menu .menu-item {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.6rem !important;
+    padding: 0.5rem 0.7rem !important;
+    border-radius: 10px !important;
+    color: #B9C4D8 !important;
+    text-decoration: none !important;
+    font-size: 0.9rem !important;
+    line-height: 1.2 !important;
+    transition: background .2s ease, color .2s ease, transform .2s ease !important;
+    position: relative;
+    z-index: 2;
+}
+
+.sidebar-menu .menu-item:hover {
+    background: var(--cs-glass-hover) !important;
+    color: #FFFFFF !important;
+    transform: translateX(2px);
+}
+
+.sidebar-menu .menu-item.active {
+    background: linear-gradient(90deg, rgba(20, 184, 166, 0.30), rgba(20, 184, 166, 0.05)) !important;
+    color: #FFFFFF !important;
+    box-shadow: inset 3px 0 0 0 var(--cs-primary);
+}
+
+.sidebar-menu .menu-icon {
+    font-size: 1.05rem !important;
+    width: 1.4rem !important;
+    text-align: center !important;
+}
+
+/* ── Layout compacto ─────────────────────────────────────────────── */
+.mud-container { max-width: 100% !important; }
+
+/* El MudAppBar es fixed-top (68px). El contenido empieza bajo él. */
+.app-content {
+    padding-top: 76px !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+}
+
+/* Mantener las rejillas dentro del área de contenido. MudGrid compensa su
+   margen horizontal negativo con el padding de cada MudItem; modificar solo
+   el padding provoca que campos como fecha/hora salgan de la tarjeta. */
+.app-content .mud-grid {
+    width: 100% !important;
+    margin-left: 0 !important;
+}
+
+.app-content .mud-grid > .mud-grid-item {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+}
+
+/* Reducir paddings/márgenes de utilidades MudBlazor para caber en pantalla */
+.app-content .pa-6 { padding: 14px !important; }
+.app-content .pa-4 { padding: 10px !important; }
+.app-content .pa-3 { padding: 8px !important; }
+.app-content .pa-2 { padding: 6px !important; }
+.app-content .mb-6 { margin-bottom: 0.5rem !important; }
+.app-content .mt-6 { margin-top: 0.5rem !important; }
+.app-content .mb-4 { margin-bottom: 0.5rem !important; }
+.app-content .mt-4 { margin-top: 0.5rem !important; }
+.app-content .my-4 { margin-top: 0.5rem !important; margin-bottom: 0.5rem !important; }
+.app-content .my-8 { margin-top: 0.6rem !important; margin-bottom: 0.6rem !important; }
+.app-content .mb-3 { margin-bottom: 0.35rem !important; }
+.app-content .mb-2 { margin-bottom: 0.25rem !important; }
+.app-content .mt-2 { margin-top: 0.25rem !important; }
+.app-content .mt-8 { margin-top: 0.75rem !important; }
+
+/* Fecha y hora: una fila flexible que se adapta al ancho disponible.
+   CSS Grid evita heredar el margen negativo de MudGrid y mantiene ambos
+   campos completamente dentro de la tarjeta. */
+.fecha-hora-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+.fecha-hora-grid > * {
+    min-width: 0;
+}
+
+@media (max-width: 700px) {
+    .fecha-hora-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ── Páginas clínicas responsivas ──────────────────────────────── */
+.clinical-page {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.clinical-page-header {
+    flex-wrap: wrap;
+}
+
+.clinical-search {
+    max-width: 100%;
+}
+
+.clinical-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    border-radius: 12px;
+}
+
+.clinical-table {
+    min-width: 760px;
+}
+
+@media (max-width: 700px) {
+    .clinical-page-header {
+        align-items: flex-start !important;
+    }
+
+    .clinical-page-header .mud-button-root {
+        flex: 1 1 100%;
+    }
+}
+
+/* ── Tipografía más compacta ─────────────────────────────────────── */
+.mud-typography-h3 { font-size: 1.5rem !important; }
+.mud-typography-h4 { font-size: 1.3rem !important; }
+.mud-typography-h5 { font-size: 1.2rem !important; line-height: 1.25 !important; }
+.mud-typography-h6 { font-size: 1rem !important; line-height: 1.25 !important; }
+.mud-typography-body2 { font-size: 0.85rem !important; }
+
+/* ── Inputs compactos y de vidrio ────────────────────────────────── */
+.mud-input-control { margin-top: 6px !important; margin-bottom: 6px !important; }
+.mud-input.mud-input-outlined .mud-input-outlined-border { border-color: var(--cs-border) !important; border-radius: 10px !important; }
+.mud-input.mud-input-outlined:hover .mud-input-outlined-border { border-color: var(--cs-primary-300) !important; }
+
+/* ── Tablas densas ───────────────────────────────────────────────── */
+.mud-table-container { border-radius: 12px !important; }
+.mud-table-cell {
+    padding: 5px 10px !important;
+    font-size: 0.82rem !important;
+    border-bottom: 1px solid var(--cs-border-soft) !important;
+}
+th.mud-table-cell {
+    font-size: 0.72rem !important;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--cs-text-2) !important;
+    font-weight: 600 !important;
+}
+
+/* ── Dashboard: tarjetas de métricas compactas ───────────────────── */
+.metric-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    min-height: 84px;
+    padding: 10px !important;
+    transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.metric-card:hover { transform: translateY(-2px); }
+
+/* Ocultar el aro decorativo para ahorrar altura */
+.metric-card .mud-progress-circular { display: none !important; }
+
+.metric-label { font-size: 0.72rem !important; margin-bottom: 0.25rem !important; font-weight: 500; }
+.metric-value { font-size: 1.5rem !important; font-weight: 700; margin: 0; line-height: 1; }
+
+/* ── Gráfico compacto ────────────────────────────────────────────── */
+.chart-container { min-height: 150px; padding: 10px !important; }
+.pie-chart { height: auto !important; max-height: 150px !important; transition: all .3s ease; }
+.legend-item { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; }
+.legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.legend-text { font-weight: 500; }
+
+/* ── Botones compactos ───────────────────────────────────────────── */
+.mud-button-root.mud-button-filled { border-radius: 10px !important; }
+.mud-button-root.mud-button-text,
+.mud-button-root.mud-button-outlined { border-radius: 10px !important; }
+.btn-pequeno { min-height: 34px !important; height: 34px !important; padding: 0 12px !important; font-size: .85rem !important; }
+
+.dashboard-card { margin-top: 0 !important; }
+
+/* ── Colores de texto adaptables ─────────────────────────────────── */
+.text-dark-theme { color: var(--cs-text) !important; }
+.text-light-theme { color: #1F2937 !important; }
+.text-light-theme-muted { color: #6B7280 !important; }
+
+/* ── Popovers / Select (sin deformar el layout) ──────────────────── */
+.mud-popover-provider {
+    z-index: 9000;
+    position: fixed !important;
+    top: 0; left: 0; width: 0; height: 0;
+    overflow: visible;
+}
+.mud-popover { z-index: 9001 !important; position: fixed !important; }
+.mud-select-popover, .mud-list-padding { overflow-y: auto !important; max-height: 240px !important; }
+.mud-input-control { overflow: visible !important; }
+
+/* ── Combos nativos (glass) ──────────────────────────────────────── */
+.native-field-label {
+    display: block;
+    margin: 6px 0 3px 0;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+    color: var(--cs-text-2);
+}
+
+.native-select {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    margin-bottom: 4px;
+    border: 1px solid var(--cs-border);
+    border-radius: 10px;
+    background: var(--cs-glass);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: var(--cs-text);
+    font-family: inherit;
+    font-size: 0.92rem;
+    outline: none;
+    cursor: pointer;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.native-select:hover { border-color: var(--cs-primary-300); }
+.native-select:focus { border-color: var(--cs-primary); box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.22); }
+.native-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.72;
+}
+.native-select option { background-color: #121A2B; color: var(--cs-text); }
+
+body.mud-theme-light .native-select {
+    background: rgba(255, 255, 255, 0.82);
+    color: var(--cs-text);
+}
+
+body.mud-theme-light .native-select option {
+    background: #ffffff;
+    color: var(--cs-text);
+}
+
+.native-input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 12px;
+    margin-bottom: 4px;
+    border: 1px solid var(--cs-border);
+    border-radius: 10px;
+    background: var(--cs-glass);
+    color: var(--cs-text);
+    font-family: inherit;
+    font-size: 0.92rem;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.native-input:hover { border-color: var(--cs-primary-300); }
+.native-input:focus { border-color: var(--cs-primary); box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.22); }
+.native-input::-webkit-calendar-picker-indicator { filter: invert(0.75); cursor: pointer; }
+
+body.mud-theme-light .native-input {
+    background: rgba(255, 255, 255, 0.82);
+    color: var(--cs-text);
+}
+
+body.mud-theme-light .native-input::-webkit-calendar-picker-indicator { filter: none; }
+
+/* ── Scrollbar fina ──────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
+
+/* ── Aviso de impresión pendiente ────────────────────────────────── */
+.banner-impresion-pendiente {
+    border: 1px solid rgba(52, 211, 153, 0.45) !important;
+    background: rgba(52, 211, 153, 0.10) !important;
+}
+
+/* ── Filtro por rango de fechas ──────────────────────────────────── */
+.filtro-fechas {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 4px 0 10px;
+}
+
+.filtro-fechas__campo {
+    display: flex;
+    flex-direction: column;
+    min-width: 150px;
+}
+
+.native-date {
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    margin: 0;
+    border: 1px solid var(--cs-border);
+    border-radius: 10px;
+    background: var(--cs-glass);
+    color: var(--cs-text);
+    color-scheme: dark;
+    font-family: inherit;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.native-date:hover { border-color: var(--cs-primary-300); }
+.native-date:focus { border-color: var(--cs-primary); box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.22); }
+
+body.mud-theme-light .native-date { color-scheme: light; color: #1F2937; }
+
+.filtro-fechas .mud-button-root { min-height: 40px; }
+
+/* ── Módulo de reportes ──────────────────────────────────────────── */
+.reporte-controles {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.reporte-encabezado {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 0 14px;
+    padding: 14px 18px;
+    border: 1px solid var(--cs-border-soft);
+    border-radius: 12px;
+    background: var(--cs-glass);
+}
+
+.reporte-encabezado h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--cs-primary);
+}
+
+.reporte-encabezado__titulo {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--cs-text);
+}
+
+.reporte-encabezado__periodo {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--cs-text-2);
+}
+
+/* ── Separador de documentos en impresión combinada ──────────────── */
+.page-break {
+    height: 0;
+    margin: 18px 0;
+    border-top: 2px dashed rgba(255, 255, 255, 0.25);
+}
+
+/* ── Modo claro (glassmorphism claro) ────────────────────────────── */
+.mud-theme-light body,
+body.mud-theme-light {
+    background-image:
+        radial-gradient(1100px 620px at 6% -12%, rgba(13, 148, 136, 0.12), transparent 60%),
+        radial-gradient(920px 560px at 102% -4%, rgba(139, 92, 246, 0.10), transparent 55%),
+        linear-gradient(160deg, #EEF2F8 0%, #E7ECF5 55%, #EEF2F8 100%) !important;
+}
+
+/* ── Multiselector de especialidades ───────────────────────────────── */
+.especialidades-selector {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 2px 12px;
+    max-height: 250px;
+    padding: 10px 12px;
+    overflow-y: auto;
+    border: 1px solid var(--cs-border);
+    border-radius: 10px;
+    background: var(--cs-glass);
+}
+
+.especialidades-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.especialidad-detail-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 34px;
+    padding: 4px 2px;
+}
+
+/* ── Paneles de diálogo clínico ───────────────────────────────────── */
+.dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1300;
+    background: rgba(0, 0, 0, 0.58);
+    backdrop-filter: blur(2px);
+}
+
+.dialog-panel {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 1400;
+    width: min(920px, calc(100vw - 32px));
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    transform: translate(-50%, -50%);
+}

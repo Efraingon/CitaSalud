@@ -1,0 +1,192 @@
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Exceptions
+@using CitaSalud.Domain.Services
+@using CitaSalud.Infrastructure.Services
+@inject ClinicalService ClinicalService
+
+<MudPaper Elevation="6" Class="pa-6">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudIcon Icon="@Icons.Material.Filled.Medication" Color="Color.Primary" Size="Size.Large" />
+        <div class="ml-3">
+            <MudText Typo="Typo.h6">@(editando ? $"Editar receta #{recetaEdicion.Id}" : "Nueva receta médica")</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Consulta #@ConsultaId · @(consulta?.Paciente?.Nombre)
+            </MudText>
+        </div>
+    </MudStack>
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="my-6" />
+    }
+    else
+    {
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="4">
+                <MudTextField T="string" Label="Fecha de emisión" @bind-Value="fechaEmisionString"
+                              InputType="InputType.Date" FullWidth />
+            </MudItem>
+            <MudItem xs="12" md="8">
+                <MudTextField Label="Indicaciones generales" @bind-Value="indicaciones" FullWidth Lines="2"
+                              MaxLength="1000" HelperText="Instrucciones generales para el paciente." />
+            </MudItem>
+        </MudGrid>
+
+        <MudDivider Class="my-4" />
+
+        <MedicamentosEditor Medicamentos="medicamentos" />
+
+        @if (!string.IsNullOrWhiteSpace(errorMensaje))
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-2">@errorMensaje</MudAlert>
+        }
+
+        <MudDivider Class="my-4" />
+        <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+            <MudButton Variant="Variant.Text" OnClick="Cancelar" Disabled="@guardando">Cancelar</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarAsync" Disabled="@guardando">
+                @if (guardando)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                    <span>Guardando...</span>
+                }
+                else
+                {
+                    <span>Guardar receta</span>
+                }
+            </MudButton>
+        </MudStack>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public int ConsultaId { get; set; }
+    [Parameter] public int? RecetaId { get; set; }
+    [Parameter] public EventCallback<RecetaMedica> OnGuardada { get; set; }
+    [Parameter] public EventCallback OnCancelar { get; set; }
+
+    private Consulta? consulta;
+    private RecetaMedica recetaEdicion = new();
+    private List<MedicamentoRecetado> medicamentos = new();
+    private bool cargando = true;
+    private bool guardando;
+    private bool editando;
+    private string? errorMensaje;
+    private string fechaEmisionString = DateTime.Today.ToString("yyyy-MM-dd");
+    private string indicaciones = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            consulta = await ClinicalService.ObtenerConsultaAsync(ConsultaId);
+            if (consulta is null)
+            {
+                errorMensaje = "No se encontró la consulta.";
+                return;
+            }
+
+            if (RecetaId.HasValue)
+            {
+                var receta = await ClinicalService.ObtenerRecetaMedicaAsync(RecetaId.Value);
+                if (receta is null)
+                {
+                    errorMensaje = "No se encontró la receta.";
+                    return;
+                }
+
+                editando = true;
+                recetaEdicion = new RecetaMedica
+                {
+                    Id = receta.Id,
+                    ConsultaId = receta.ConsultaId,
+                    FechaEmision = receta.FechaEmision,
+                    Indicaciones = receta.Indicaciones ?? ""
+                };
+                fechaEmisionString = receta.FechaEmision.ToString("yyyy-MM-dd");
+                indicaciones = receta.Indicaciones ?? "";
+                medicamentos = receta.Medicamentos
+                    .OrderBy(m => m.Orden)
+                    .Select(m => new MedicamentoRecetado
+                    {
+                        Nombre = m.Nombre,
+                        Dosis = m.Dosis,
+                        ViaAdministracion = m.ViaAdministracion ?? "",
+                        Frecuencia = m.Frecuencia,
+                        Duracion = m.Duracion ?? "",
+                        Cantidad = m.Cantidad,
+                        Orden = m.Orden
+                    })
+                    .ToList();
+            }
+            else
+            {
+                editando = false;
+                recetaEdicion = new RecetaMedica
+                {
+                    ConsultaId = ConsultaId,
+                    FechaEmision = DateTime.Now
+                };
+                fechaEmisionString = DateTime.Today.ToString("yyyy-MM-dd");
+                medicamentos.Add(new MedicamentoRecetado { Orden = 1 });
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMensaje = $"No se pudo cargar la receta: {ex.Message}";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (medicamentos.Count == 0)
+        {
+            errorMensaje = "Debe agregar al menos un medicamento a la receta.";
+            return;
+        }
+
+        if (!DateTime.TryParseExact(
+                fechaEmisionString,
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var fechaEmision))
+        {
+            errorMensaje = "La fecha de emisión no es válida.";
+            return;
+        }
+
+        guardando = true;
+        errorMensaje = null;
+        try
+        {
+            recetaEdicion.ConsultaId = ConsultaId;
+            recetaEdicion.FechaEmision = fechaEmision;
+            recetaEdicion.Indicaciones = indicaciones;
+            recetaEdicion.Medicamentos = medicamentos;
+
+            var guardada = await ClinicalService.GuardarRecetaMedicaAsync(recetaEdicion);
+            await OnGuardada.InvokeAsync(guardada);
+        }
+        catch (ClinicalException ex)
+        {
+            errorMensaje = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorMensaje = $"No se pudo guardar la receta: {ex.Message}";
+            AppLog.Write("ERROR", "RecetaMedicaDialog.GuardarAsync", ex);
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private Task Cancelar() => OnCancelar.InvokeAsync();
+}

@@ -1,0 +1,119 @@
+@namespace CitaSalud.Desktop.Pages
+@using CitaSalud.Domain.Entities
+@using CitaSalud.Domain.Enums
+@using CitaSalud.Infrastructure.Services
+@inject ClinicalService ClinicalService
+@inject ClinicalAccessContext AccessContext
+@inject IJSRuntime JSRuntime
+
+<MudPaper Elevation="6" Class="pa-6" Style="max-width: 720px; max-height: 85vh; overflow-y: auto;">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudIcon Icon="@Icons.Material.Filled.Schedule" Color="Color.Primary" Size="Size.Large" />
+        <div class="ml-3">
+            <MudText Typo="Typo.h6">Mis citas programadas</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Seleccione una cita para cargar sus datos en el formulario de consulta.
+            </MudText>
+        </div>
+    </MudStack>
+
+    @if (cargando)
+    {
+        <MudProgressCircular Indeterminate="true" Class="mt-6" />
+    }
+    else if (errorCarga is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorCarga</MudAlert>
+    }
+    else if (citas.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info" Class="mt-6">
+            No tiene citas programadas.
+        </MudAlert>
+    }
+    else
+    {
+        <MudSimpleTable Hover="true" Striped="true" Bordered="true" Class="mt-2">
+            <thead>
+                <tr>
+                    <th>Fecha y hora</th>
+                    <th>Paciente</th>
+                    <th>Doctor</th>
+                    <th>Motivo</th>
+                    <th>Estado</th>
+                    <th style="text-align:center;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in citas)
+                {
+                    <tr>
+                        <td>@c.FechaHora.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@c.Paciente?.Nombre</td>
+                        <td>@c.Doctor?.Nombre</td>
+                        <td>@c.Motivo</td>
+                        <td><MudChip T="string" Color="@GetEstadoColor(c.Estado)" Size="Size.Small">@(c.Estado?.ToString() ?? "-")</MudChip></td>
+                        <td style="text-align:center;">
+                            <MudButton Variant="Variant.Filled" Size="Size.Small" Color="Color.Success" OnClick="@(() => SeleccionarCita(c))">Seleccionar</MudButton>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    <MudDivider Class="my-4" />
+    <MudStack Row="true" Justify="Justify.FlexEnd">
+        <MudButton Variant="Variant.Text" OnClick="Cancelar">Cerrar</MudButton>
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter] public EventCallback OnCancelar { get; set; }
+    [Parameter] public Consultas? Padre { get; set; }
+
+    private List<Consulta> citas = new();
+    private bool cargando = true;
+    private string? errorCarga;
+
+    private bool EsMedico => AccessContext.EstaAutenticado && !AccessContext.EsAdministrador;
+
+    protected override async Task OnInitializedAsync()
+    {
+        cargando = true;
+        try
+        {
+            var todas = await ClinicalService.ListarConsultasAsync();
+            citas = EsMedico
+                ? todas.Where(c => c.DoctorId == AccessContext.DoctorId).OrderByDescending(c => c.FechaHora).ToList()
+                : todas.OrderByDescending(c => c.FechaHora).ToList();
+        }
+        catch (Exception ex)
+        {
+            errorCarga = ex.Message;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private void SeleccionarCita(Consulta c)
+    {
+        Padre?.AplicarCitaSeleccionada(c);
+    }
+
+    private Task Cancelar() => OnCancelar.InvokeAsync();
+
+    private MudBlazor.Color GetEstadoColor(EstadoConsulta? estado)
+    {
+        return estado switch
+        {
+            EstadoConsulta.Pendiente => MudBlazor.Color.Primary,
+            EstadoConsulta.EnCurso => MudBlazor.Color.Secondary,
+            EstadoConsulta.Completada => MudBlazor.Color.Success,
+            EstadoConsulta.Cancelada => MudBlazor.Color.Error,
+            _ => MudBlazor.Color.Primary
+        };
+    }
+}
