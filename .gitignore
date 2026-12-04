@@ -12,6 +12,10 @@ obj/
 logs/
 *.log
 
+# Configuración local con credenciales/cadenas de conexión (no subir al repo)
+appsettings.json
+src/**/appsettings.json
+
 # Published self-contained apps (too large; deliver separately)
 Entregar/CitaSalud/
 entregables/*/Aplicacion/
