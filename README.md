@@ -68,7 +68,7 @@ CitaSalud/
 
 - **Sistema operativo:** Windows 10 o Windows 11
 - **WebView2 Runtime:** [Descargar](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)
-- **Base de datos:** SQL Server 2019 Express (instancia `DESKTOP-CSVFO9Q\SQLEXPRESS`, BD `CitaSaludDB`)
+- **Base de datos:** SQL Server 2019 Express (instancia `TU_SERVIDOR\SQLEXPRESS`, BD `CitaSaludDB`)
 - **Base de datos ya creada** con los scripts incluidos en `Entregar/BaseDatos/`
 
 ---
@@ -93,7 +93,7 @@ Ejecutar en orden sobre la instancia SQL Server del cliente:
    ```json
    {
      "ConnectionStrings": {
-       "CitaSaludDB": "Server=DESKTOP-CSVFO9Q\\SQLEXPRESS;Database=CitaSaludDB;Trusted_Connection=True;TrustServerCertificate=True;"
+       "CitaSaludDB": "Server=TU_SERVIDOR\\SQLEXPRESS;Database=CitaSaludDB;Trusted_Connection=True;TrustServerCertificate=True;"
      }
    }
    ```
